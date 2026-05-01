@@ -1,0 +1,42 @@
+{
+  "node": {
+    "00fe2d6fd47c003dd10808d19836f8d3f9d213d427": {
+      "workers": {
+        "app/dashboard/page": {
+          "moduleId": "[project]/.next-internal/server/app/dashboard/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/login/actions.js [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "logout",
+          "filename": "src/app/login/actions.js"
+        },
+        "app/inventario/page": {
+          "moduleId": "[project]/.next-internal/server/app/inventario/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/login/actions.js [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "logout",
+          "filename": "src/app/login/actions.js"
+        },
+        "app/prestamos/page": {
+          "moduleId": "[project]/.next-internal/server/app/prestamos/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/login/actions.js [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "logout",
+          "filename": "src/app/login/actions.js"
+        },
+        "app/socios/page": {
+          "moduleId": "[project]/.next-internal/server/app/socios/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/login/actions.js [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "logout",
+          "filename": "src/app/login/actions.js"
+        }
+      },
+      "layer": {
+        "app/dashboard/page": "action-browser",
+        "app/inventario/page": "action-browser",
+        "app/prestamos/page": "action-browser",
+        "app/socios/page": "action-browser"
+      },
+      "filename": "src/app/login/actions.js",
+      "exportedName": "logout"
+    }
+  },
+  "edge": {},
+  "encryptionKey": "2ikvOd2B+Jkp6qngcdxvc7ZBAJ4sm8gRSqk2Qgin4cg="
+}

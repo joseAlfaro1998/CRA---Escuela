@@ -1,0 +1,95 @@
+"use client";
+
+import { useAuth } from "@/context/AuthContext";
+import { logout } from "@/app/login/actions";
+import { LogOut } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+// INTENCIÓN: Componente cliente aislado para el menú de navegación del Header.
+// POR QUÉ: El Layout principal de Next.js es un Server Component por defecto.
+// Para usar useAuth (estado) y ocultar/mostrar botones según el usuario, 
+// necesitamos extraer esta lógica a un Client Component separado.
+export default function Navbar() {
+  const { user, role, loading } = useAuth();
+  const pathname = usePathname();
+
+  // INTENCIÓN: No mostrar nada en la página de login.
+  if (pathname === "/login") return null;
+  
+  if (loading) {
+    return (
+      <nav aria-label="Cargando navegación" className="flex items-center gap-4">
+        <div className="flex gap-2">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className="h-9 w-20 bg-blue-700/50 animate-pulse rounded-md"></div>
+          ))}
+        </div>
+        <div className="ml-2 border-l border-blue-600 pl-4">
+          <div className="h-9 w-16 bg-blue-700/50 animate-pulse rounded-md"></div>
+        </div>
+      </nav>
+    );
+  }
+
+  // Si no hay usuario logueado, no renderizamos menú
+  if (!user) return null;
+
+  const links = [
+    { href: "/dashboard", label: "Inicio" },
+    { href: "/prestamos", label: "Préstamos" },
+    { href: "/inventario", label: "Inventario" },
+    { href: "/socios", label: "Socios" },
+  ];
+
+  return (
+    <nav aria-label="Navegación principal" className="flex items-center gap-4">
+      <ul className="flex gap-2 text-lg">
+        {links.map((link) => {
+          const isActive = pathname === link.href;
+          return (
+            <li key={link.href}>
+              <Link 
+                href={link.href} 
+                className={`px-3 py-1 rounded transition-all outline-none focus:ring-2 focus:ring-white ${
+                  isActive 
+                    ? "bg-blue-900 font-bold shadow-inner" 
+                    : "hover:bg-blue-700"
+                }`}
+                aria-current={isActive ? "page" : undefined}
+              >
+                {link.label}
+              </Link>
+            </li>
+          );
+        })}
+        
+        {/* Solo visible para administradores */}
+        {role === "admin" && (
+          <li>
+            <Link 
+              href="/admin" 
+              className={`px-3 py-1 rounded transition-all outline-none focus:ring-2 focus:ring-white font-bold text-yellow-300 ${
+                pathname === "/admin" ? "bg-blue-900 shadow-inner" : "hover:bg-blue-700"
+              }`}
+            >
+              Panel Admin
+            </Link>
+          </li>
+        )}
+      </ul>
+      
+      {/* Botón de cierre de sesión accesible */}
+      <form action={logout} className="ml-2 border-l border-blue-600 pl-2">
+        <button
+          type="submit"
+          className="flex items-center gap-2 hover:bg-blue-700 px-3 py-2 rounded transition-colors focus:ring-2 focus:ring-white outline-none"
+          aria-label="Cerrar sesión"
+        >
+          <LogOut size={20} aria-hidden="true" />
+          <span className="hidden sm:inline">Salir</span>
+        </button>
+      </form>
+    </nav>
+  );
+}

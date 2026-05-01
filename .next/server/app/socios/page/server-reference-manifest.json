@@ -1,0 +1,20 @@
+{
+  "node": {
+    "00fe2d6fd47c003dd10808d19836f8d3f9d213d427": {
+      "workers": {
+        "app/socios/page": {
+          "moduleId": "[project]/.next-internal/server/app/socios/page/actions.js { ACTIONS_MODULE0 => \"[project]/src/app/login/actions.js [app-rsc] (ecmascript)\" } [app-rsc] (server actions loader, ecmascript)",
+          "async": false,
+          "exportedName": "logout",
+          "filename": "src/app/login/actions.js"
+        }
+      },
+      "layer": {
+        "app/socios/page": "action-browser"
+      },
+      "exportedName": "logout",
+      "filename": "src/app/login/actions.js"
+    }
+  },
+  "edge": {}
+}
