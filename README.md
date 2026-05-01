@@ -57,6 +57,44 @@ Sigue estos pasos para levantar el entorno de desarrollo local:
 
 ---
 
+## 🛠️ Guía de Contribución y Git Flow
+
+Para mantener la integridad del código y facilitar la colaboración, todos los desarrolladores deben seguir este flujo de trabajo:
+
+### 1. Ramas Principales
+
+*   **`main`**: Código de producción (desplegado en servidor). **Solo el Líder Técnico** realiza merges aquí.
+*   **`develop`**: Rama de integración. Todos los desarrolladores deben partir desde aquí.
+
+### 2. Flujo de Trabajo (Comandos)
+
+1.  **Iniciar una tarea:** Asegúrate de estar en `develop` y tener lo último:
+    ```bash
+    git checkout develop
+    git pull origin develop
+    ```
+2.  **Crear tu rama de tarea:** Usa el prefijo `feature/` seguido de un nombre descriptivo:
+    ```bash
+    git checkout -b feature/nombre-de-tu-tarea
+    ```
+3.  **Subir cambios:** Al terminar, sube tu rama al repositorio:
+    ```bash
+    git push -u origin feature/nombre-de-tu-tarea
+    ```
+4.  **Pull Request (PR):** Abre un PR desde tu rama hacia `develop` para revisión del Líder Técnico.
+
+### 3. Estándares de Código
+
+*   **Entorno:** El proyecto utiliza **Node.js 24 LTS**. Asegúrate de usar la versión correcta.
+*   **Seguridad:** Jamás subas el archivo `.env`. Solicita las credenciales de Supabase directamente al Líder Técnico.
+*   **Validación:** Antes de abrir un PR, es obligatorio verificar que el proyecto compile correctamente:
+    ```bash
+    npm run build
+    ```
+    Si el build falla, el PR no será revisado.
+
+---
+
 ## 📂 Arquitectura de Carpetas
 
 El proyecto sigue una separación de responsabilidades clara para facilitar el mantenimiento a largo plazo:
