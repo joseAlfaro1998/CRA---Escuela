@@ -64,5 +64,22 @@ export const sociosService = {
       throw new Error(error.message);
     }
     return data;
+  },
+
+  /**
+   * Obtiene la lista de socios deudores desde la vista 'vista_socios_deudores'.
+   */
+  async obtenerSociosDeudores(customSupabase) {
+    const supabase = customSupabase || clientSupabase;
+    const { data, error } = await supabase
+      .from("vista_socios_deudores")
+      .select("*")
+      .order("libros_atrasados", { ascending: false });
+
+    if (error) {
+      console.error("Error obteniendo socios deudores:", error);
+      throw new Error(error.message);
+    }
+    return data;
   }
 };

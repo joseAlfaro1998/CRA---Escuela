@@ -63,18 +63,20 @@ export const prestamosService = {
   },
 
   /**
-   * Devuelve un préstamo usando la función RPC procesar_devolucion_con_stock.
-   * Permite incluir observaciones opcionales sobre el estado de la devolución.
+   * Devuelve un préstamo usando la función RPC procesar_devolucion_con_danos.
+   * Permite registrar libros dañados que pasan a mantención.
    */
-  async devolverPrestamo(prestamoId, libroId, observaciones = "") {
-    const { error } = await clientSupabase.rpc('procesar_devolucion_con_stock', {
+  async devolverPrestamo(prestamoId, libroId, observaciones = "", enviarAReparacion = false, cantidadDanada = 0) {
+    const { error } = await clientSupabase.rpc('procesar_devolucion_con_danos', {
       p_prestamo_id: prestamoId,
       p_libro_id: libroId,
-      p_observaciones: observaciones
+      p_observaciones: observaciones,
+      p_enviar_a_reparacion: enviarAReparacion,
+      p_cantidad_danada: parseInt(cantidadDanada)
     });
 
     if (error) {
-      console.error("Error en RPC procesar_devolucion_con_stock:", error);
+      console.error("Error en RPC procesar_devolucion_con_danos:", error);
       throw new Error(error.message || "Error al procesar la devolución en el servidor");
     }
 

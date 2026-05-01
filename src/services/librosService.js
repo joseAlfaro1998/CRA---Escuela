@@ -49,5 +49,63 @@ export const librosService = {
       throw new Error(error.message);
     }
     return true;
+  },
+
+  /**
+   * Obtiene los libros más pedidos desde la vista 'vista_libros_populares'.
+   */
+  async obtenerLibrosPopulares(customSupabase) {
+    const supabase = customSupabase || clientSupabase;
+    const { data, error } = await supabase
+      .from("vista_libros_populares")
+      .select("*")
+      .limit(5);
+
+    if (error) {
+      console.error("Error obteniendo libros populares:", error);
+      throw new Error(error.message);
+    }
+    return data;
+  },
+
+  /**
+   * Obtiene el resumen del inventario para los KPIs del dashboard.
+   */
+  async obtenerResumenInventario(customSupabase) {
+    const supabase = customSupabase || clientSupabase;
+    const { data, error } = await supabase
+      .from("vista_inventario_detallado")
+      .select("stock_total, stock_disponible, stock_en_reparacion");
+
+    if (error) {
+      console.error("Error obteniendo resumen de inventario:", error);
+      throw new Error(error.message);
+    }
+
+    // Calcular totales agregados
+    const resumen = data.reduce((acc, curr) => ({
+      total_ejemplares: acc.total_ejemplares + (curr.stock_total || 0),
+      disponibles_ahora: acc.disponibles_ahora + (curr.stock_disponible || 0),
+      en_taller: acc.en_taller + (curr.stock_en_reparacion || 0)
+    }), { total_ejemplares: 0, disponibles_ahora: 0, en_taller: 0 });
+
+    return resumen;
+  },
+
+  /**
+   * Finaliza la mantención de una cantidad de ejemplares de un libro.
+   * Llama a la función RPC 'finalizar_mantencion_libro'.
+   */
+  async finalizarMantencionLibro(libroId, cantidadALiberar) {
+    const { error } = await clientSupabase.rpc('finalizar_mantencion_libro', {
+      p_libro_id: libroId,
+      p_cantidad_a_liberar: parseInt(cantidadALiberar)
+    });
+
+    if (error) {
+      console.error("Error finalizando mantención:", error);
+      throw new Error(error.message || "Error al procesar el alta de mantención");
+    }
+    return true;
   }
 };

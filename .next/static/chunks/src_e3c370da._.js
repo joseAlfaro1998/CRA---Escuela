@@ -484,6 +484,52 @@ const librosService = {
             throw new Error(error.message);
         }
         return true;
+    },
+    /**
+   * Obtiene los libros más pedidos desde la vista 'vista_libros_populares'.
+   */ async obtenerLibrosPopulares (customSupabase) {
+        const supabase = customSupabase || clientSupabase;
+        const { data, error } = await supabase.from("vista_libros_populares").select("*").limit(5);
+        if (error) {
+            console.error("Error obteniendo libros populares:", error);
+            throw new Error(error.message);
+        }
+        return data;
+    },
+    /**
+   * Obtiene el resumen del inventario para los KPIs del dashboard.
+   */ async obtenerResumenInventario (customSupabase) {
+        const supabase = customSupabase || clientSupabase;
+        const { data, error } = await supabase.from("vista_inventario_detallado").select("stock_total, stock_disponible, stock_en_reparacion");
+        if (error) {
+            console.error("Error obteniendo resumen de inventario:", error);
+            throw new Error(error.message);
+        }
+        // Calcular totales agregados
+        const resumen = data.reduce((acc, curr)=>({
+                total_ejemplares: acc.total_ejemplares + (curr.stock_total || 0),
+                disponibles_ahora: acc.disponibles_ahora + (curr.stock_disponible || 0),
+                en_taller: acc.en_taller + (curr.stock_en_reparacion || 0)
+            }), {
+            total_ejemplares: 0,
+            disponibles_ahora: 0,
+            en_taller: 0
+        });
+        return resumen;
+    },
+    /**
+   * Finaliza la mantención de una cantidad de ejemplares de un libro.
+   * Llama a la función RPC 'finalizar_mantencion_libro'.
+   */ async finalizarMantencionLibro (libroId, cantidadALiberar) {
+        const { error } = await clientSupabase.rpc('finalizar_mantencion_libro', {
+            p_libro_id: libroId,
+            p_cantidad_a_liberar: parseInt(cantidadALiberar)
+        });
+        if (error) {
+            console.error("Error finalizando mantención:", error);
+            throw new Error(error.message || "Error al procesar el alta de mantención");
+        }
+        return true;
     }
 };
 if (typeof globalThis.$RefreshHelpers$ === 'object' && globalThis.$RefreshHelpers !== null) {
@@ -565,6 +611,7 @@ var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$re
 var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$circle$2d$check$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__CheckCircle2$3e$__ = __turbopack_context__.i("[project]/node_modules/lucide-react/dist/esm/icons/circle-check.js [app-client] (ecmascript) <export default as CheckCircle2>");
 var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$circle$2d$x$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__XCircle$3e$__ = __turbopack_context__.i("[project]/node_modules/lucide-react/dist/esm/icons/circle-x.js [app-client] (ecmascript) <export default as XCircle>");
 var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$info$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Info$3e$__ = __turbopack_context__.i("[project]/node_modules/lucide-react/dist/esm/icons/info.js [app-client] (ecmascript) <export default as Info>");
+var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$wrench$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Wrench$3e$__ = __turbopack_context__.i("[project]/node_modules/lucide-react/dist/esm/icons/wrench.js [app-client] (ecmascript) <export default as Wrench>");
 var __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/node_modules/sonner/dist/index.mjs [app-client] (ecmascript)");
 var __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/src/components/ui/Button.js [app-client] (ecmascript)");
 var __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__ = __turbopack_context__.i("[project]/src/components/ui/Modal.js [app-client] (ecmascript)");
@@ -598,6 +645,12 @@ function InventarioPage() {
     const [detalleModal, setDetalleModal] = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"])({
         isOpen: false,
         libro: null
+    });
+    // Estado para el modal de mantención
+    const [mantencionModal, setMantencionModal] = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"])({
+        isOpen: false,
+        libro: null,
+        cantidadALiberar: 1
     });
     // Estado para el formulario adaptado al esquema SQL
     const [formData, setFormData] = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"])({
@@ -681,6 +734,28 @@ function InventarioPage() {
         }
         setLibrosFiltrados(filtrados);
     };
+    const handleFinalizarMantencion = async (e)=>{
+        e.preventDefault();
+        const loadingToast = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].loading("Procesando alta de mantención...");
+        try {
+            await __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$services$2f$librosService$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["librosService"].finalizarMantencionLibro(mantencionModal.libro.id, mantencionModal.cantidadALiberar);
+            __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].success("¡Inventario actualizado!", {
+                id: loadingToast,
+                description: "".concat(mantencionModal.cantidadALiberar, " ").concat(mantencionModal.cantidadALiberar === 1 ? 'ejemplar ha' : 'ejemplares han', " vuelto a estantería.")
+            });
+            setMantencionModal({
+                isOpen: false,
+                libro: null,
+                cantidadALiberar: 1
+            });
+            await cargarLibros();
+        } catch (error) {
+            __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].error("Error al procesar", {
+                id: loadingToast,
+                description: error.message
+            });
+        }
+    };
     const handleSearch = (e)=>{
         setSearchTerm(e.target.value);
     };
@@ -733,14 +808,14 @@ function InventarioPage() {
                                         "aria-hidden": "true"
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 128,
+                                        lineNumber: 159,
                                         columnNumber: 13
                                     }, this),
                                     "Inventario de Libros"
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 127,
+                                lineNumber: 158,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -748,13 +823,13 @@ function InventarioPage() {
                                 children: "Gestiona los libros disponibles en la biblioteca."
                             }, void 0, false, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 131,
+                                lineNumber: 162,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/inventario/page.js",
-                        lineNumber: 126,
+                        lineNumber: 157,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -773,12 +848,12 @@ function InventarioPage() {
                                                     "aria-hidden": "true"
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                    lineNumber: 140,
+                                                    lineNumber: 171,
                                                     columnNumber: 17
                                                 }, this)
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 139,
+                                                lineNumber: 170,
                                                 columnNumber: 15
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -790,13 +865,13 @@ function InventarioPage() {
                                                 "aria-label": "Buscar libros"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 142,
+                                                lineNumber: 173,
                                                 columnNumber: 15
                                             }, this)
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 138,
+                                        lineNumber: 169,
                                         columnNumber: 13
                                     }, this),
                                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("select", {
@@ -810,7 +885,7 @@ function InventarioPage() {
                                                 children: "Todos los libros"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 158,
+                                                lineNumber: 189,
                                                 columnNumber: 15
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("option", {
@@ -818,7 +893,7 @@ function InventarioPage() {
                                                 children: "Solo Disponibles"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 159,
+                                                lineNumber: 190,
                                                 columnNumber: 15
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("option", {
@@ -826,7 +901,7 @@ function InventarioPage() {
                                                 children: "Stock Crítico ⚠️"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 160,
+                                                lineNumber: 191,
                                                 columnNumber: 15
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("option", {
@@ -834,19 +909,19 @@ function InventarioPage() {
                                                 children: "Agotados ❌"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 161,
+                                                lineNumber: 192,
                                                 columnNumber: 15
                                             }, this)
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 152,
+                                        lineNumber: 183,
                                         columnNumber: 13
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 137,
+                                lineNumber: 168,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
@@ -860,26 +935,26 @@ function InventarioPage() {
                                         "aria-hidden": "true"
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 171,
+                                        lineNumber: 202,
                                         columnNumber: 13
                                     }, this),
                                     "Agregar Libro"
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 166,
+                                lineNumber: 197,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/inventario/page.js",
-                        lineNumber: 136,
+                        lineNumber: 167,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "[project]/src/app/inventario/page.js",
-                lineNumber: 125,
+                lineNumber: 156,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -899,7 +974,7 @@ function InventarioPage() {
                                             children: "Libro"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 183,
+                                            lineNumber: 214,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -908,7 +983,16 @@ function InventarioPage() {
                                             children: "Estado"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 184,
+                                            lineNumber: 215,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
+                                            scope: "col",
+                                            className: "px-6 py-4 font-bold",
+                                            children: "En Mantención"
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/inventario/page.js",
+                                            lineNumber: 216,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -917,7 +1001,7 @@ function InventarioPage() {
                                             children: "Disponibilidad"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 185,
+                                            lineNumber: 217,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -926,55 +1010,55 @@ function InventarioPage() {
                                             children: "Acciones"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 186,
+                                            lineNumber: 218,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 182,
+                                    lineNumber: 213,
                                     columnNumber: 15
                                 }, this)
                             }, void 0, false, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 181,
+                                lineNumber: 212,
                                 columnNumber: 13
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tbody", {
                                 className: "divide-y divide-gray-200",
                                 children: isLoading ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tr", {
                                     children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
-                                        colSpan: "4",
+                                        colSpan: "5",
                                         className: "p-0",
                                         children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$TableSkeleton$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["TableSkeleton"], {
                                             rows: 5
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 193,
+                                            lineNumber: 225,
                                             columnNumber: 21
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 192,
+                                        lineNumber: 224,
                                         columnNumber: 19
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 191,
+                                    lineNumber: 223,
                                     columnNumber: 17
                                 }, this) : librosFiltrados.length === 0 ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tr", {
                                     children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
-                                        colSpan: "4",
+                                        colSpan: "5",
                                         className: "px-6 py-8 text-center text-gray-500",
                                         children: "No hay libros registrados con los filtros seleccionados."
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 198,
+                                        lineNumber: 230,
                                         columnNumber: 19
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 197,
+                                    lineNumber: 229,
                                     columnNumber: 17
                                 }, this) : librosFiltrados.map((libro)=>/*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tr", {
                                         className: "hover:bg-blue-50 transition-colors",
@@ -989,7 +1073,7 @@ function InventarioPage() {
                                                             children: libro.titulo
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/inventario/page.js",
-                                                            lineNumber: 207,
+                                                            lineNumber: 239,
                                                             columnNumber: 25
                                                         }, this),
                                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -997,18 +1081,18 @@ function InventarioPage() {
                                                             children: libro.autor || "-"
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/inventario/page.js",
-                                                            lineNumber: 208,
+                                                            lineNumber: 240,
                                                             columnNumber: 25
                                                         }, this)
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                    lineNumber: 206,
+                                                    lineNumber: 238,
                                                     columnNumber: 23
                                                 }, this)
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 205,
+                                                lineNumber: 237,
                                                 columnNumber: 21
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1034,20 +1118,53 @@ function InventarioPage() {
                                                                 size: 12
                                                             }, void 0, false, {
                                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                                lineNumber: 230,
+                                                                lineNumber: 262,
                                                                 columnNumber: 29
                                                             }, this),
                                                             label
                                                         ]
                                                     }, void 0, true, {
                                                         fileName: "[project]/src/app/inventario/page.js",
-                                                        lineNumber: 229,
+                                                        lineNumber: 261,
                                                         columnNumber: 27
                                                     }, this);
                                                 })()
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 211,
+                                                lineNumber: 243,
+                                                columnNumber: 21
+                                            }, this),
+                                            /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
+                                                className: "px-6 py-4",
+                                                children: libro.stock_en_reparacion > 0 ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                    className: "flex items-center gap-2 text-orange-700 font-bold bg-orange-100 px-3 py-1 rounded-lg w-fit",
+                                                    children: [
+                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$triangle$2d$alert$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__AlertTriangle$3e$__["AlertTriangle"], {
+                                                            size: 16
+                                                        }, void 0, false, {
+                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                            lineNumber: 271,
+                                                            columnNumber: 27
+                                                        }, this),
+                                                        libro.stock_en_reparacion,
+                                                        " ",
+                                                        libro.stock_en_reparacion === 1 ? 'unidad' : 'unidades'
+                                                    ]
+                                                }, void 0, true, {
+                                                    fileName: "[project]/src/app/inventario/page.js",
+                                                    lineNumber: 270,
+                                                    columnNumber: 25
+                                                }, this) : /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
+                                                    className: "text-gray-400",
+                                                    children: "-"
+                                                }, void 0, false, {
+                                                    fileName: "[project]/src/app/inventario/page.js",
+                                                    lineNumber: 275,
+                                                    columnNumber: 25
+                                                }, this)
+                                            }, void 0, false, {
+                                                fileName: "[project]/src/app/inventario/page.js",
+                                                lineNumber: 268,
                                                 columnNumber: 21
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1056,18 +1173,51 @@ function InventarioPage() {
                                                     className: "flex flex-col gap-1",
                                                     children: [
                                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
-                                                            className: "flex justify-between text-xs font-medium text-gray-600",
+                                                            className: "flex justify-between items-center text-xs font-medium text-gray-600",
                                                             children: [
-                                                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
+                                                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                                    className: "flex items-center gap-1 group relative",
                                                                     children: [
-                                                                        libro.stock_disponible,
-                                                                        " de ",
-                                                                        libro.stock_total,
-                                                                        " unidades"
+                                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
+                                                                            children: [
+                                                                                libro.stock_disponible,
+                                                                                " de ",
+                                                                                libro.stock_total,
+                                                                                " unidades"
+                                                                            ]
+                                                                        }, void 0, true, {
+                                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                                            lineNumber: 282,
+                                                                            columnNumber: 29
+                                                                        }, this),
+                                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$info$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Info$3e$__["Info"], {
+                                                                            size: 14,
+                                                                            className: "text-blue-500 cursor-help"
+                                                                        }, void 0, false, {
+                                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                                            lineNumber: 283,
+                                                                            columnNumber: 29
+                                                                        }, this),
+                                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                                            className: "invisible group-hover:visible absolute bottom-full left-0 mb-2 w-64 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl z-50 leading-tight",
+                                                                            children: [
+                                                                                "Stock disponible = Total (",
+                                                                                libro.stock_total,
+                                                                                ") - Prestados (",
+                                                                                libro.cantidad_prestados || 0,
+                                                                                ") - En Mantención (",
+                                                                                libro.stock_en_reparacion || 0,
+                                                                                ")"
+                                                                            ]
+                                                                        }, void 0, true, {
+                                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                                            lineNumber: 285,
+                                                                            columnNumber: 29
+                                                                        }, this)
                                                                     ]
                                                                 }, void 0, true, {
                                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                                    lineNumber: 239,
+                                                                    lineNumber: 281,
                                                                     columnNumber: 27
                                                                 }, this),
                                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -1077,13 +1227,13 @@ function InventarioPage() {
                                                                     ]
                                                                 }, void 0, true, {
                                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                                    lineNumber: 240,
+                                                                    lineNumber: 289,
                                                                     columnNumber: 27
                                                                 }, this)
                                                             ]
                                                         }, void 0, true, {
                                                             fileName: "[project]/src/app/inventario/page.js",
-                                                            lineNumber: 238,
+                                                            lineNumber: 280,
                                                             columnNumber: 25
                                                         }, this),
                                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1095,78 +1245,123 @@ function InventarioPage() {
                                                                 }
                                                             }, void 0, false, {
                                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                                lineNumber: 243,
+                                                                lineNumber: 292,
                                                                 columnNumber: 27
                                                             }, this)
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/inventario/page.js",
-                                                            lineNumber: 242,
+                                                            lineNumber: 291,
                                                             columnNumber: 25
                                                         }, this)
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                    lineNumber: 237,
+                                                    lineNumber: 279,
                                                     columnNumber: 23
                                                 }, this)
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 236,
+                                                lineNumber: 278,
                                                 columnNumber: 21
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
-                                                className: "px-6 py-4 text-center",
-                                                children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
-                                                    variant: "ghost",
-                                                    size: "sm",
-                                                    onClick: ()=>setDetalleModal({
-                                                            isOpen: true,
-                                                            libro
-                                                        }),
-                                                    className: "text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-full h-10 w-10 p-0",
-                                                    title: "Ver detalle",
-                                                    children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$eye$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Eye$3e$__["Eye"], {
-                                                        size: 20
-                                                    }, void 0, false, {
-                                                        fileName: "[project]/src/app/inventario/page.js",
-                                                        lineNumber: 262,
-                                                        columnNumber: 25
-                                                    }, this)
-                                                }, void 0, false, {
+                                                className: "px-6 py-4",
+                                                children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                    className: "flex items-center justify-center gap-2 min-w-[100px]",
+                                                    children: [
+                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                            className: "w-10 h-10 flex items-center justify-center",
+                                                            children: libro.stock_en_reparacion > 0 && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
+                                                                variant: "ghost",
+                                                                size: "sm",
+                                                                onClick: ()=>setMantencionModal({
+                                                                        isOpen: true,
+                                                                        libro,
+                                                                        cantidadALiberar: libro.stock_en_reparacion
+                                                                    }),
+                                                                className: "text-orange-600 hover:text-orange-800 hover:bg-orange-100 rounded-full h-10 w-10 p-0",
+                                                                title: "Finalizar reparación",
+                                                                children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$wrench$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Wrench$3e$__["Wrench"], {
+                                                                    size: 20
+                                                                }, void 0, false, {
+                                                                    fileName: "[project]/src/app/inventario/page.js",
+                                                                    lineNumber: 314,
+                                                                    columnNumber: 31
+                                                                }, this)
+                                                            }, void 0, false, {
+                                                                fileName: "[project]/src/app/inventario/page.js",
+                                                                lineNumber: 307,
+                                                                columnNumber: 29
+                                                            }, this)
+                                                        }, void 0, false, {
+                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                            lineNumber: 305,
+                                                            columnNumber: 25
+                                                        }, this),
+                                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                                            className: "w-10 h-10 flex items-center justify-center",
+                                                            children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
+                                                                variant: "ghost",
+                                                                size: "sm",
+                                                                onClick: ()=>setDetalleModal({
+                                                                        isOpen: true,
+                                                                        libro
+                                                                    }),
+                                                                className: "text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-full h-10 w-10 p-0",
+                                                                title: "Ver detalle",
+                                                                children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$lucide$2d$react$2f$dist$2f$esm$2f$icons$2f$eye$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__$3c$export__default__as__Eye$3e$__["Eye"], {
+                                                                    size: 20
+                                                                }, void 0, false, {
+                                                                    fileName: "[project]/src/app/inventario/page.js",
+                                                                    lineNumber: 326,
+                                                                    columnNumber: 29
+                                                                }, this)
+                                                            }, void 0, false, {
+                                                                fileName: "[project]/src/app/inventario/page.js",
+                                                                lineNumber: 319,
+                                                                columnNumber: 27
+                                                            }, this)
+                                                        }, void 0, false, {
+                                                            fileName: "[project]/src/app/inventario/page.js",
+                                                            lineNumber: 318,
+                                                            columnNumber: 25
+                                                        }, this)
+                                                    ]
+                                                }, void 0, true, {
                                                     fileName: "[project]/src/app/inventario/page.js",
-                                                    lineNumber: 255,
+                                                    lineNumber: 304,
                                                     columnNumber: 23
                                                 }, this)
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 254,
+                                                lineNumber: 303,
                                                 columnNumber: 21
                                             }, this)
                                         ]
                                     }, libro.id, true, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 204,
+                                        lineNumber: 236,
                                         columnNumber: 19
                                     }, this))
                             }, void 0, false, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 189,
+                                lineNumber: 221,
                                 columnNumber: 13
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/inventario/page.js",
-                        lineNumber: 180,
+                        lineNumber: 211,
                         columnNumber: 11
                     }, this)
                 }, void 0, false, {
                     fileName: "[project]/src/app/inventario/page.js",
-                    lineNumber: 179,
+                    lineNumber: 210,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/inventario/page.js",
-                lineNumber: 178,
+                lineNumber: 209,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
@@ -1186,7 +1381,7 @@ function InventarioPage() {
                                     children: "Título del Libro"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 281,
+                                    lineNumber: 347,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1200,13 +1395,13 @@ function InventarioPage() {
                                     placeholder: "Ej. Papelucho"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 284,
+                                    lineNumber: 350,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 280,
+                            lineNumber: 346,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1218,7 +1413,7 @@ function InventarioPage() {
                                     children: "Autor"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 294,
+                                    lineNumber: 360,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1232,13 +1427,13 @@ function InventarioPage() {
                                     placeholder: "Ej. Marcela Paz"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 297,
+                                    lineNumber: 363,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 293,
+                            lineNumber: 359,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1253,7 +1448,7 @@ function InventarioPage() {
                                             children: "ISBN"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 308,
+                                            lineNumber: 374,
                                             columnNumber: 15
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1266,13 +1461,13 @@ function InventarioPage() {
                                             placeholder: "Ej. 9788424115005"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 311,
+                                            lineNumber: 377,
                                             columnNumber: 15
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 307,
+                                    lineNumber: 373,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1284,7 +1479,7 @@ function InventarioPage() {
                                             children: "Ubicación"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 320,
+                                            lineNumber: 386,
                                             columnNumber: 15
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1297,19 +1492,19 @@ function InventarioPage() {
                                             placeholder: "Ej. Estante A-1"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 323,
+                                            lineNumber: 389,
                                             columnNumber: 15
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 319,
+                                    lineNumber: 385,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 306,
+                            lineNumber: 372,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1321,7 +1516,7 @@ function InventarioPage() {
                                     children: "Cantidad (Stock Total)"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 333,
+                                    lineNumber: 399,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1336,13 +1531,13 @@ function InventarioPage() {
                                     required: true
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 336,
+                                    lineNumber: 402,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 332,
+                            lineNumber: 398,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1356,7 +1551,7 @@ function InventarioPage() {
                                     children: "Cancelar"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 347,
+                                    lineNumber: 413,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
@@ -1365,24 +1560,157 @@ function InventarioPage() {
                                     children: "Guardar Libro"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 355,
+                                    lineNumber: 421,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 346,
+                            lineNumber: 412,
                             columnNumber: 11
                         }, this)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/inventario/page.js",
-                    lineNumber: 279,
+                    lineNumber: 345,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/inventario/page.js",
-                lineNumber: 274,
+                lineNumber: 340,
+                columnNumber: 7
+            }, this),
+            /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
+                isOpen: mantencionModal.isOpen,
+                onClose: ()=>setMantencionModal({
+                        ...mantencionModal,
+                        isOpen: false
+                    }),
+                title: "Finalizar Reparación",
+                showCloseButton: false,
+                children: mantencionModal.libro && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("form", {
+                    onSubmit: handleFinalizarMantencion,
+                    className: "flex flex-col gap-5",
+                    children: [
+                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                            className: "bg-orange-50 p-4 rounded-lg border border-orange-100",
+                            children: [
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("h3", {
+                                    className: "text-xl font-bold text-orange-900",
+                                    children: mantencionModal.libro.titulo
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 438,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
+                                    className: "text-orange-700 font-medium",
+                                    children: [
+                                        "Ejemplares en taller: ",
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
+                                            className: "font-black",
+                                            children: mantencionModal.libro.stock_en_reparacion
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/inventario/page.js",
+                                            lineNumber: 439,
+                                            columnNumber: 80
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 439,
+                                    columnNumber: 15
+                                }, this)
+                            ]
+                        }, void 0, true, {
+                            fileName: "[project]/src/app/inventario/page.js",
+                            lineNumber: 437,
+                            columnNumber: 13
+                        }, this),
+                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                            className: "flex flex-col gap-2",
+                            children: [
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("label", {
+                                    htmlFor: "cantidadALiberar",
+                                    className: "font-bold text-gray-700 text-lg",
+                                    children: "¿Cuántos ejemplares están listos para volver a estantería?"
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 443,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
+                                    id: "cantidadALiberar",
+                                    type: "number",
+                                    min: "1",
+                                    max: mantencionModal.libro.stock_en_reparacion,
+                                    value: mantencionModal.cantidadALiberar,
+                                    onChange: (e)=>setMantencionModal({
+                                            ...mantencionModal,
+                                            cantidadALiberar: parseInt(e.target.value) || 0
+                                        }),
+                                    required: true
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 446,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
+                                    className: "text-sm text-gray-500",
+                                    children: "Esta cantidad se restará de 'En Mantención' y se sumará a 'Disponible'."
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 455,
+                                    columnNumber: 15
+                                }, this)
+                            ]
+                        }, void 0, true, {
+                            fileName: "[project]/src/app/inventario/page.js",
+                            lineNumber: 442,
+                            columnNumber: 13
+                        }, this),
+                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                            className: "flex gap-4 mt-4",
+                            children: [
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
+                                    type: "button",
+                                    variant: "secondary",
+                                    onClick: ()=>setMantencionModal({
+                                            ...mantencionModal,
+                                            isOpen: false
+                                        }),
+                                    className: "flex-1",
+                                    children: "Cancelar"
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 461,
+                                    columnNumber: 15
+                                }, this),
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
+                                    type: "submit",
+                                    className: "flex-1 bg-green-600 hover:bg-green-700 text-white font-bold",
+                                    disabled: mantencionModal.cantidadALiberar <= 0 || mantencionModal.cantidadALiberar > mantencionModal.libro.stock_en_reparacion,
+                                    children: "Confirmar Alta"
+                                }, void 0, false, {
+                                    fileName: "[project]/src/app/inventario/page.js",
+                                    lineNumber: 469,
+                                    columnNumber: 15
+                                }, this)
+                            ]
+                        }, void 0, true, {
+                            fileName: "[project]/src/app/inventario/page.js",
+                            lineNumber: 460,
+                            columnNumber: 13
+                        }, this)
+                    ]
+                }, void 0, true, {
+                    fileName: "[project]/src/app/inventario/page.js",
+                    lineNumber: 436,
+                    columnNumber: 11
+                }, this)
+            }, void 0, false, {
+                fileName: "[project]/src/app/inventario/page.js",
+                lineNumber: 429,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
@@ -1404,7 +1732,7 @@ function InventarioPage() {
                                     children: detalleModal.libro.titulo
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 372,
+                                    lineNumber: 491,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1412,13 +1740,13 @@ function InventarioPage() {
                                     children: detalleModal.libro.autor
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 373,
+                                    lineNumber: 492,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 371,
+                            lineNumber: 490,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1432,7 +1760,7 @@ function InventarioPage() {
                                             children: "ISBN"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 378,
+                                            lineNumber: 497,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -1440,13 +1768,13 @@ function InventarioPage() {
                                             children: detalleModal.libro.isbn || "N/A"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 379,
+                                            lineNumber: 498,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 377,
+                                    lineNumber: 496,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1457,7 +1785,7 @@ function InventarioPage() {
                                             children: "Ubicación"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 382,
+                                            lineNumber: 501,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -1465,19 +1793,19 @@ function InventarioPage() {
                                             children: detalleModal.libro.ubicacion || "No asignada"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/inventario/page.js",
-                                            lineNumber: 383,
+                                            lineNumber: 502,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 381,
+                                    lineNumber: 500,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 376,
+                            lineNumber: 495,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1490,12 +1818,12 @@ function InventarioPage() {
                                         size: 20
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 389,
+                                        lineNumber: 508,
                                         columnNumber: 17
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 388,
+                                    lineNumber: 507,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1507,12 +1835,12 @@ function InventarioPage() {
                                                 children: "Resumen de uso:"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 393,
+                                                lineNumber: 512,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("br", {}, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 393,
+                                                lineNumber: 512,
                                                 columnNumber: 83
                                             }, this),
                                             "Actualmente este libro ha sido prestado ",
@@ -1521,7 +1849,7 @@ function InventarioPage() {
                                                 children: detalleModal.libro.cantidad_prestados
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/inventario/page.js",
-                                                lineNumber: 394,
+                                                lineNumber: 513,
                                                 columnNumber: 59
                                             }, this),
                                             " ",
@@ -1530,18 +1858,18 @@ function InventarioPage() {
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/inventario/page.js",
-                                        lineNumber: 392,
+                                        lineNumber: 511,
                                         columnNumber: 17
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/inventario/page.js",
-                                    lineNumber: 391,
+                                    lineNumber: 510,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 387,
+                            lineNumber: 506,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1554,33 +1882,33 @@ function InventarioPage() {
                                 children: "Cerrar"
                             }, void 0, false, {
                                 fileName: "[project]/src/app/inventario/page.js",
-                                lineNumber: 400,
+                                lineNumber: 519,
                                 columnNumber: 15
                             }, this)
                         }, void 0, false, {
                             fileName: "[project]/src/app/inventario/page.js",
-                            lineNumber: 399,
+                            lineNumber: 518,
                             columnNumber: 13
                         }, this)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/inventario/page.js",
-                    lineNumber: 370,
+                    lineNumber: 489,
                     columnNumber: 11
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/inventario/page.js",
-                lineNumber: 363,
+                lineNumber: 482,
                 columnNumber: 7
             }, this)
         ]
     }, void 0, true, {
         fileName: "[project]/src/app/inventario/page.js",
-        lineNumber: 123,
+        lineNumber: 154,
         columnNumber: 5
     }, this);
 }
-_s(InventarioPage, "CFfKNJqOGC/tYkmx68GOCA1doTU=", false, function() {
+_s(InventarioPage, "YI+qkrh4PgBMiiP1/YStQT5fhO0=", false, function() {
     return [
         __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$context$2f$AuthContext$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useAuth"]
     ];

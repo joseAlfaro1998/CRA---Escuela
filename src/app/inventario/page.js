@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle, BookOpen, Search, Eye, AlertTriangle, CheckCircle2, XCircle, Info } from "lucide-react";
+import { PlusCircle, BookOpen, Search, Eye, AlertTriangle, CheckCircle2, XCircle, Info, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -24,6 +24,13 @@ export default function InventarioPage() {
   const [filtroStock, setFiltroStock] = useState("Todos"); // "Todos", "Stock Crítico", "Agotado"
   const [detalleModal, setDetalleModal] = useState({ isOpen: false, libro: null });
   
+  // Estado para el modal de mantención
+  const [mantencionModal, setMantencionModal] = useState({
+    isOpen: false,
+    libro: null,
+    cantidadALiberar: 1
+  });
+
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
     titulo: "", 
@@ -85,6 +92,30 @@ export default function InventarioPage() {
     }
 
     setLibrosFiltrados(filtrados);
+  };
+
+  const handleFinalizarMantencion = async (e) => {
+    e.preventDefault();
+    const loadingToast = toast.loading("Procesando alta de mantención...");
+    try {
+      await librosService.finalizarMantencionLibro(
+        mantencionModal.libro.id,
+        mantencionModal.cantidadALiberar
+      );
+      
+      toast.success("¡Inventario actualizado!", {
+        id: loadingToast,
+        description: `${mantencionModal.cantidadALiberar} ${mantencionModal.cantidadALiberar === 1 ? 'ejemplar ha' : 'ejemplares han'} vuelto a estantería.`,
+      });
+      
+      setMantencionModal({ isOpen: false, libro: null, cantidadALiberar: 1 });
+      await cargarLibros();
+    } catch (error) {
+      toast.error("Error al procesar", {
+        id: loadingToast,
+        description: error.message,
+      });
+    }
   };
 
   const handleSearch = (e) => {
@@ -182,6 +213,7 @@ export default function InventarioPage() {
               <tr>
                 <th scope="col" className="px-6 py-4 font-bold">Libro</th>
                 <th scope="col" className="px-6 py-4 font-bold">Estado</th>
+                <th scope="col" className="px-6 py-4 font-bold">En Mantención</th>
                 <th scope="col" className="px-6 py-4 font-bold">Disponibilidad</th>
                 <th scope="col" className="px-6 py-4 font-bold text-center">Acciones</th>
               </tr>
@@ -189,13 +221,13 @@ export default function InventarioPage() {
             <tbody className="divide-y divide-gray-200">
               {isLoading ? (
                 <tr>
-                  <td colSpan="4" className="p-0">
+                  <td colSpan="5" className="p-0">
                     <TableSkeleton rows={5} />
                   </td>
                 </tr>
               ) : librosFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
                     No hay libros registrados con los filtros seleccionados.
                   </td>
                 </tr>
@@ -233,10 +265,27 @@ export default function InventarioPage() {
                         );
                       })()}
                     </td>
+                    <td className="px-6 py-4">
+                      {libro.stock_en_reparacion > 0 ? (
+                        <div className="flex items-center gap-2 text-orange-700 font-bold bg-orange-100 px-3 py-1 rounded-lg w-fit">
+                          <AlertTriangle size={16} />
+                          {libro.stock_en_reparacion} {libro.stock_en_reparacion === 1 ? 'unidad' : 'unidades'}
+                        </div>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
                     <td className="px-6 py-4 min-w-[200px]">
                       <div className="flex flex-col gap-1">
-                        <div className="flex justify-between text-xs font-medium text-gray-600">
-                          <span>{libro.stock_disponible} de {libro.stock_total} unidades</span>
+                        <div className="flex justify-between items-center text-xs font-medium text-gray-600">
+                          <div className="flex items-center gap-1 group relative">
+                            <span>{libro.stock_disponible} de {libro.stock_total} unidades</span>
+                            <Info size={14} className="text-blue-500 cursor-help" />
+                            {/* Tooltip simple nativo CSS/Tailwind */}
+                            <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-64 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl z-50 leading-tight">
+                              Stock disponible = Total ({libro.stock_total}) - Prestados ({libro.cantidad_prestados || 0}) - En Mantención ({libro.stock_en_reparacion || 0})
+                            </div>
+                          </div>
                           <span>{libro.porcentaje_disponible}%</span>
                         </div>
                         <div className="w-full bg-gray-200 rounded-full h-2">
@@ -251,16 +300,33 @@ export default function InventarioPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-center">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDetalleModal({ isOpen: true, libro })}
-                        className="text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-full h-10 w-10 p-0"
-                        title="Ver detalle"
-                      >
-                        <Eye size={20} />
-                      </Button>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-center gap-2 min-w-[100px]">
+                        <div className="w-10 h-10 flex items-center justify-center">
+                          {libro.stock_en_reparacion > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setMantencionModal({ isOpen: true, libro, cantidadALiberar: libro.stock_en_reparacion })}
+                              className="text-orange-600 hover:text-orange-800 hover:bg-orange-100 rounded-full h-10 w-10 p-0"
+                              title="Finalizar reparación"
+                            >
+                              <Wrench size={20} />
+                            </Button>
+                          )}
+                        </div>
+                        <div className="w-10 h-10 flex items-center justify-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDetalleModal({ isOpen: true, libro })}
+                            className="text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-full h-10 w-10 p-0"
+                            title="Ver detalle"
+                          >
+                            <Eye size={20} />
+                          </Button>
+                        </div>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -357,6 +423,59 @@ export default function InventarioPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal para finalizar mantención */}
+      <Modal
+        isOpen={mantencionModal.isOpen}
+        onClose={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
+        title="Finalizar Reparación"
+        showCloseButton={false}
+      >
+        {mantencionModal.libro && (
+          <form onSubmit={handleFinalizarMantencion} className="flex flex-col gap-5">
+            <div className="bg-orange-50 p-4 rounded-lg border border-orange-100">
+              <h3 className="text-xl font-bold text-orange-900">{mantencionModal.libro.titulo}</h3>
+              <p className="text-orange-700 font-medium">Ejemplares en taller: <span className="font-black">{mantencionModal.libro.stock_en_reparacion}</span></p>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="cantidadALiberar" className="font-bold text-gray-700 text-lg">
+                ¿Cuántos ejemplares están listos para volver a estantería?
+              </label>
+              <Input
+                id="cantidadALiberar"
+                type="number"
+                min="1"
+                max={mantencionModal.libro.stock_en_reparacion}
+                value={mantencionModal.cantidadALiberar}
+                onChange={(e) => setMantencionModal({ ...mantencionModal, cantidadALiberar: parseInt(e.target.value) || 0 })}
+                required
+              />
+              <p className="text-sm text-gray-500">
+                Esta cantidad se restará de 'En Mantención' y se sumará a 'Disponible'.
+              </p>
+            </div>
+
+            <div className="flex gap-4 mt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
+                className="flex-1"
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"
+                disabled={mantencionModal.cantidadALiberar <= 0 || mantencionModal.cantidadALiberar > mantencionModal.libro.stock_en_reparacion}
+              >
+                Confirmar Alta
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
 
       {/* Modal de Detalle de Libro */}

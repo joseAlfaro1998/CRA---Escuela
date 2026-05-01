@@ -494,17 +494,19 @@ const prestamosService = {
         return true;
     },
     /**
-   * Devuelve un préstamo usando la función RPC procesar_devolucion_con_stock.
-   * Permite incluir observaciones opcionales sobre el estado de la devolución.
+   * Devuelve un préstamo usando la función RPC procesar_devolucion_con_danos.
+   * Permite registrar libros dañados que pasan a mantención.
    */ async devolverPrestamo (prestamoId, libroId) {
-        let observaciones = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : "";
-        const { error } = await clientSupabase.rpc('procesar_devolucion_con_stock', {
+        let observaciones = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : "", enviarAReparacion = arguments.length > 3 && arguments[3] !== void 0 ? arguments[3] : false, cantidadDanada = arguments.length > 4 && arguments[4] !== void 0 ? arguments[4] : 0;
+        const { error } = await clientSupabase.rpc('procesar_devolucion_con_danos', {
             p_prestamo_id: prestamoId,
             p_libro_id: libroId,
-            p_observaciones: observaciones
+            p_observaciones: observaciones,
+            p_enviar_a_reparacion: enviarAReparacion,
+            p_cantidad_danada: parseInt(cantidadDanada)
         });
         if (error) {
-            console.error("Error en RPC procesar_devolucion_con_stock:", error);
+            console.error("Error en RPC procesar_devolucion_con_danos:", error);
             throw new Error(error.message || "Error al procesar la devolución en el servidor");
         }
         return true;
@@ -576,6 +578,52 @@ const librosService = {
             throw new Error(error.message);
         }
         return true;
+    },
+    /**
+   * Obtiene los libros más pedidos desde la vista 'vista_libros_populares'.
+   */ async obtenerLibrosPopulares (customSupabase) {
+        const supabase = customSupabase || clientSupabase;
+        const { data, error } = await supabase.from("vista_libros_populares").select("*").limit(5);
+        if (error) {
+            console.error("Error obteniendo libros populares:", error);
+            throw new Error(error.message);
+        }
+        return data;
+    },
+    /**
+   * Obtiene el resumen del inventario para los KPIs del dashboard.
+   */ async obtenerResumenInventario (customSupabase) {
+        const supabase = customSupabase || clientSupabase;
+        const { data, error } = await supabase.from("vista_inventario_detallado").select("stock_total, stock_disponible, stock_en_reparacion");
+        if (error) {
+            console.error("Error obteniendo resumen de inventario:", error);
+            throw new Error(error.message);
+        }
+        // Calcular totales agregados
+        const resumen = data.reduce((acc, curr)=>({
+                total_ejemplares: acc.total_ejemplares + (curr.stock_total || 0),
+                disponibles_ahora: acc.disponibles_ahora + (curr.stock_disponible || 0),
+                en_taller: acc.en_taller + (curr.stock_en_reparacion || 0)
+            }), {
+            total_ejemplares: 0,
+            disponibles_ahora: 0,
+            en_taller: 0
+        });
+        return resumen;
+    },
+    /**
+   * Finaliza la mantención de una cantidad de ejemplares de un libro.
+   * Llama a la función RPC 'finalizar_mantencion_libro'.
+   */ async finalizarMantencionLibro (libroId, cantidadALiberar) {
+        const { error } = await clientSupabase.rpc('finalizar_mantencion_libro', {
+            p_libro_id: libroId,
+            p_cantidad_a_liberar: parseInt(cantidadALiberar)
+        });
+        if (error) {
+            console.error("Error finalizando mantención:", error);
+            throw new Error(error.message || "Error al procesar el alta de mantención");
+        }
+        return true;
     }
 };
 if (typeof globalThis.$RefreshHelpers$ === 'object' && globalThis.$RefreshHelpers !== null) {
@@ -637,6 +685,19 @@ const sociosService = {
         });
         if (error) {
             console.error("Error buscando socios:", error);
+            throw new Error(error.message);
+        }
+        return data;
+    },
+    /**
+   * Obtiene la lista de socios deudores desde la vista 'vista_socios_deudores'.
+   */ async obtenerSociosDeudores (customSupabase) {
+        const supabase = customSupabase || clientSupabase;
+        const { data, error } = await supabase.from("vista_socios_deudores").select("*").order("libros_atrasados", {
+            ascending: false
+        });
+        if (error) {
+            console.error("Error obteniendo socios deudores:", error);
             throw new Error(error.message);
         }
         return data;
@@ -763,7 +824,9 @@ function PrestamosPage() {
         observaciones: "",
         libroTitulo: "",
         socioNombre: "",
-        cantidad: 1
+        cantidad: 1,
+        presentaDanos: false,
+        cantidadDanada: 0
     });
     const [detalleModal, setDetalleModal] = (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$index$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useState"])({
         isOpen: false,
@@ -844,17 +907,33 @@ function PrestamosPage() {
             observaciones: "",
             libroTitulo: ((_prestamo_libros = prestamo.libros) === null || _prestamo_libros === void 0 ? void 0 : _prestamo_libros.titulo) || "Libro",
             socioNombre: ((_prestamo_socios = prestamo.socios) === null || _prestamo_socios === void 0 ? void 0 : _prestamo_socios.nombre_completo) || "Socio",
-            cantidad: prestamo.cantidad || 1
+            cantidad: prestamo.cantidad || 1,
+            presentaDanos: false,
+            cantidadDanada: 0
         });
     };
     const confirmarDevolucion = async (e)=>{
         e.preventDefault();
+        // Validación: Si presenta daños, las observaciones son obligatorias
+        if (devolucionModal.presentaDanos && !devolucionModal.observaciones.trim()) {
+            __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].error("Campo obligatorio", {
+                description: "Por favor, detalle los daños en las observaciones."
+            });
+            return;
+        }
+        // Validación: Cantidad dañada no puede ser superior a la prestada
+        if (devolucionModal.presentaDanos && (devolucionModal.cantidadDanada > devolucionModal.cantidad || devolucionModal.cantidadDanada <= 0)) {
+            __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].error("Cantidad inválida", {
+                description: "La cantidad dañada debe ser entre 1 y ".concat(devolucionModal.cantidad, ".")
+            });
+            return;
+        }
         const loadingToast = __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].loading("Procesando devolución...");
         try {
-            await __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$services$2f$prestamosService$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["prestamosService"].devolverPrestamo(devolucionModal.prestamoId, devolucionModal.libroId, devolucionModal.observaciones);
+            await __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$services$2f$prestamosService$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["prestamosService"].devolverPrestamo(devolucionModal.prestamoId, devolucionModal.libroId, devolucionModal.observaciones, devolucionModal.presentaDanos, devolucionModal.cantidadDanada);
             __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$sonner$2f$dist$2f$index$2e$mjs__$5b$app$2d$client$5d$__$28$ecmascript$29$__["toast"].success("¡Recepción exitosa!", {
                 id: loadingToast,
-                description: "Se han reintegrado ".concat(devolucionModal.cantidad, " ").concat(devolucionModal.cantidad === 1 ? 'ejemplar' : 'ejemplares', " al inventario correctamente.")
+                description: devolucionModal.presentaDanos ? "Se han reintegrado ".concat(devolucionModal.cantidad - devolucionModal.cantidadDanada, " ejemplares y ").concat(devolucionModal.cantidadDanada, " han pasado a mantención.") : "Se han reintegrado ".concat(devolucionModal.cantidad, " ").concat(devolucionModal.cantidad === 1 ? 'ejemplar' : 'ejemplares', " al inventario correctamente.")
             });
             setDevolucionModal({
                 isOpen: false,
@@ -862,7 +941,9 @@ function PrestamosPage() {
                 libroId: null,
                 observaciones: "",
                 libroTitulo: "",
-                socioNombre: ""
+                socioNombre: "",
+                presentaDanos: false,
+                cantidadDanada: 0
             });
             await cargarDatos();
         } catch (error) {
@@ -919,14 +1000,14 @@ function PrestamosPage() {
                                                 "aria-hidden": "true"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 197,
+                                                lineNumber: 222,
                                                 columnNumber: 15
                                             }, this),
                                             "Módulo de Préstamos"
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 196,
+                                        lineNumber: 221,
                                         columnNumber: 13
                                     }, this),
                                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -934,13 +1015,13 @@ function PrestamosPage() {
                                         children: "Registra nuevos préstamos y gestiona devoluciones."
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 200,
+                                        lineNumber: 225,
                                         columnNumber: 13
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 195,
+                                lineNumber: 220,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
@@ -954,20 +1035,20 @@ function PrestamosPage() {
                                         "aria-hidden": "true"
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 210,
+                                        lineNumber: 235,
                                         columnNumber: 13
                                     }, this),
                                     "Nuevo Préstamo"
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 205,
+                                lineNumber: 230,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/prestamos/page.js",
-                        lineNumber: 194,
+                        lineNumber: 219,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -980,12 +1061,12 @@ function PrestamosPage() {
                                     "aria-hidden": "true"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 218,
+                                    lineNumber: 243,
                                     columnNumber: 13
                                 }, this)
                             }, void 0, false, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 217,
+                                lineNumber: 242,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1003,19 +1084,19 @@ function PrestamosPage() {
                                 "aria-label": "Buscar préstamos o historial"
                             }, void 0, false, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 220,
+                                lineNumber: 245,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/prestamos/page.js",
-                        lineNumber: 216,
+                        lineNumber: 241,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "[project]/src/app/prestamos/page.js",
-                lineNumber: 193,
+                lineNumber: 218,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1029,7 +1110,7 @@ function PrestamosPage() {
                                 children: mostrarHistorial ? 'Historial de Devoluciones' : 'Préstamos Activos'
                             }, void 0, false, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 240,
+                                lineNumber: 265,
                                 columnNumber: 11
                             }, this),
                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1041,7 +1122,7 @@ function PrestamosPage() {
                                         children: "Vigentes"
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 246,
+                                        lineNumber: 271,
                                         columnNumber: 13
                                     }, this),
                                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("button", {
@@ -1050,19 +1131,19 @@ function PrestamosPage() {
                                         children: "Historial"
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 256,
+                                        lineNumber: 281,
                                         columnNumber: 13
                                     }, this)
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 245,
+                                lineNumber: 270,
                                 columnNumber: 11
                             }, this)
                         ]
                     }, void 0, true, {
                         fileName: "[project]/src/app/prestamos/page.js",
-                        lineNumber: 239,
+                        lineNumber: 264,
                         columnNumber: 9
                     }, this),
                     /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1080,7 +1161,7 @@ function PrestamosPage() {
                                                 children: "Libro"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 273,
+                                                lineNumber: 298,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1089,7 +1170,7 @@ function PrestamosPage() {
                                                 children: "Socio"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 274,
+                                                lineNumber: 299,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1098,7 +1179,7 @@ function PrestamosPage() {
                                                 children: "Vencimiento"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 275,
+                                                lineNumber: 300,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1107,7 +1188,7 @@ function PrestamosPage() {
                                                 children: "Estado"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 276,
+                                                lineNumber: 301,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1116,18 +1197,18 @@ function PrestamosPage() {
                                                 children: "Acción"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 277,
+                                                lineNumber: 302,
                                                 columnNumber: 19
                                             }, this)
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 272,
+                                        lineNumber: 297,
                                         columnNumber: 17
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 271,
+                                    lineNumber: 296,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tbody", {
@@ -1140,17 +1221,17 @@ function PrestamosPage() {
                                                 rows: 5
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 284,
+                                                lineNumber: 309,
                                                 columnNumber: 23
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 283,
+                                            lineNumber: 308,
                                             columnNumber: 21
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 282,
+                                        lineNumber: 307,
                                         columnNumber: 19
                                     }, this) : prestamosFiltrados.length === 0 ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tr", {
                                         children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1159,12 +1240,12 @@ function PrestamosPage() {
                                             children: "No hay préstamos activos en este momento."
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 289,
+                                            lineNumber: 314,
                                             columnNumber: 21
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 288,
+                                        lineNumber: 313,
                                         columnNumber: 19
                                     }, this) : prestamosFiltrados.map((prestamo)=>{
                                         var _prestamo_libros, _prestamo_socios, _prestamo_libros1, _prestamo_socios1;
@@ -1195,13 +1276,13 @@ function PrestamosPage() {
                                                             ]
                                                         }, void 0, true, {
                                                             fileName: "[project]/src/app/prestamos/page.js",
-                                                            lineNumber: 321,
+                                                            lineNumber: 346,
                                                             columnNumber: 29
                                                         }, this)
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 318,
+                                                    lineNumber: 343,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1209,7 +1290,7 @@ function PrestamosPage() {
                                                     children: ((_prestamo_socios = prestamo.socios) === null || _prestamo_socios === void 0 ? void 0 : _prestamo_socios.nombre_completo) || 'Socio Desconocido'
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 326,
+                                                    lineNumber: 351,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1220,14 +1301,14 @@ function PrestamosPage() {
                                                             className: colorIcono
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/prestamos/page.js",
-                                                            lineNumber: 328,
+                                                            lineNumber: 353,
                                                             columnNumber: 27
                                                         }, this),
                                                         fechaVencimiento.toLocaleDateString('es-CL')
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 327,
+                                                    lineNumber: 352,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1237,12 +1318,12 @@ function PrestamosPage() {
                                                         children: estaAtrasado ? 'Atrasado' : prestamo.estado === 'prestado' ? 'Prestado' : 'Activo'
                                                     }, void 0, false, {
                                                         fileName: "[project]/src/app/prestamos/page.js",
-                                                        lineNumber: 332,
+                                                        lineNumber: 357,
                                                         columnNumber: 27
                                                     }, this)
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 331,
+                                                    lineNumber: 356,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1255,30 +1336,30 @@ function PrestamosPage() {
                                                         children: "Recibir Devolución"
                                                     }, void 0, false, {
                                                         fileName: "[project]/src/app/prestamos/page.js",
-                                                        lineNumber: 339,
+                                                        lineNumber: 364,
                                                         columnNumber: 27
                                                     }, this)
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 338,
+                                                    lineNumber: 363,
                                                     columnNumber: 25
                                                 }, this)
                                             ]
                                         }, prestamo.id, true, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 312,
+                                            lineNumber: 337,
                                             columnNumber: 23
                                         }, this);
                                     })
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 280,
+                                    lineNumber: 305,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 270,
+                            lineNumber: 295,
                             columnNumber: 13
                         }, this) : /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("table", {
                             className: "w-full text-left text-lg",
@@ -1293,7 +1374,7 @@ function PrestamosPage() {
                                                 children: "Libro"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 358,
+                                                lineNumber: 383,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1302,7 +1383,7 @@ function PrestamosPage() {
                                                 children: "Socio"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 359,
+                                                lineNumber: 384,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1311,7 +1392,7 @@ function PrestamosPage() {
                                                 children: "Fecha Préstamo"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 360,
+                                                lineNumber: 385,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1320,7 +1401,7 @@ function PrestamosPage() {
                                                 children: "Fecha Devolución Real"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 361,
+                                                lineNumber: 386,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1329,7 +1410,7 @@ function PrestamosPage() {
                                                 children: "Estado de Entrega"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 362,
+                                                lineNumber: 387,
                                                 columnNumber: 19
                                             }, this),
                                             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("th", {
@@ -1338,18 +1419,18 @@ function PrestamosPage() {
                                                 children: "Detalle"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 363,
+                                                lineNumber: 388,
                                                 columnNumber: 19
                                             }, this)
                                         ]
                                     }, void 0, true, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 357,
+                                        lineNumber: 382,
                                         columnNumber: 17
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 356,
+                                    lineNumber: 381,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tbody", {
@@ -1362,17 +1443,17 @@ function PrestamosPage() {
                                                 rows: 5
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 370,
+                                                lineNumber: 395,
                                                 columnNumber: 23
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 369,
+                                            lineNumber: 394,
                                             columnNumber: 21
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 368,
+                                        lineNumber: 393,
                                         columnNumber: 19
                                     }, this) : historialFiltrado.length === 0 ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("tr", {
                                         children: /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1381,12 +1462,12 @@ function PrestamosPage() {
                                             children: "No hay registros en el historial."
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 375,
+                                            lineNumber: 400,
                                             columnNumber: 21
                                         }, this)
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 374,
+                                        lineNumber: 399,
                                         columnNumber: 19
                                     }, this) : historialFiltrado.map((h, index)=>{
                                         const diasAtraso = h.dias_atraso || 0;
@@ -1406,13 +1487,13 @@ function PrestamosPage() {
                                                             ]
                                                         }, void 0, true, {
                                                             fileName: "[project]/src/app/prestamos/page.js",
-                                                            lineNumber: 392,
+                                                            lineNumber: 417,
                                                             columnNumber: 29
                                                         }, this)
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 389,
+                                                    lineNumber: 414,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1420,7 +1501,7 @@ function PrestamosPage() {
                                                     children: h.nombre_socio || h.socio || h.nombre_completo || 'Desconocido'
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 397,
+                                                    lineNumber: 422,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1428,7 +1509,7 @@ function PrestamosPage() {
                                                     children: h.fecha_prestamo ? new Date(h.fecha_prestamo).toLocaleDateString('es-CL') : 'N/A'
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 398,
+                                                    lineNumber: 423,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1439,14 +1520,14 @@ function PrestamosPage() {
                                                             className: "text-green-500"
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/prestamos/page.js",
-                                                            lineNumber: 402,
+                                                            lineNumber: 427,
                                                             columnNumber: 27
                                                         }, this),
                                                         h.fecha_devolucion_real ? new Date(h.fecha_devolucion_real).toLocaleDateString('es-CL') : 'N/A'
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 401,
+                                                    lineNumber: 426,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1456,12 +1537,12 @@ function PrestamosPage() {
                                                         children: aTiempo ? 'A tiempo' : "Atraso: ".concat(diasAtraso, " días")
                                                     }, void 0, false, {
                                                         fileName: "[project]/src/app/prestamos/page.js",
-                                                        lineNumber: 406,
+                                                        lineNumber: 431,
                                                         columnNumber: 27
                                                     }, this)
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 405,
+                                                    lineNumber: 430,
                                                     columnNumber: 25
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("td", {
@@ -1474,46 +1555,46 @@ function PrestamosPage() {
                                                             size: 24
                                                         }, void 0, false, {
                                                             fileName: "[project]/src/app/prestamos/page.js",
-                                                            lineNumber: 418,
+                                                            lineNumber: 443,
                                                             columnNumber: 29
                                                         }, this)
                                                     }, void 0, false, {
                                                         fileName: "[project]/src/app/prestamos/page.js",
-                                                        lineNumber: 413,
+                                                        lineNumber: 438,
                                                         columnNumber: 27
                                                     }, this)
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 412,
+                                                    lineNumber: 437,
                                                     columnNumber: 25
                                                 }, this)
                                             ]
                                         }, h.id || index, true, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 385,
+                                            lineNumber: 410,
                                             columnNumber: 23
                                         }, this);
                                     })
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 366,
+                                    lineNumber: 391,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 355,
+                            lineNumber: 380,
                             columnNumber: 13
                         }, this)
                     }, void 0, false, {
                         fileName: "[project]/src/app/prestamos/page.js",
-                        lineNumber: 268,
+                        lineNumber: 293,
                         columnNumber: 9
                     }, this)
                 ]
             }, void 0, true, {
                 fileName: "[project]/src/app/prestamos/page.js",
-                lineNumber: 238,
+                lineNumber: 263,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
@@ -1534,7 +1615,7 @@ function PrestamosPage() {
                                     children: "Seleccionar Socio (Alumno/Profesor)"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 441,
+                                    lineNumber: 466,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("select", {
@@ -1552,7 +1633,7 @@ function PrestamosPage() {
                                             children: "-- Buscar y seleccionar socio --"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 451,
+                                            lineNumber: 476,
                                             columnNumber: 17
                                         }, this),
                                         socios.map((socio)=>/*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("option", {
@@ -1567,19 +1648,19 @@ function PrestamosPage() {
                                                 ]
                                             }, socio.id, true, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 453,
+                                                lineNumber: 478,
                                                 columnNumber: 19
                                             }, this))
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 444,
+                                    lineNumber: 469,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 440,
+                            lineNumber: 465,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1591,7 +1672,7 @@ function PrestamosPage() {
                                     children: "Seleccionar Libro"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 461,
+                                    lineNumber: 486,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("select", {
@@ -1610,7 +1691,7 @@ function PrestamosPage() {
                                             children: "-- Seleccionar libro --"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 473,
+                                            lineNumber: 498,
                                             columnNumber: 17
                                         }, this),
                                         libros.map((libro)=>/*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("option", {
@@ -1623,13 +1704,13 @@ function PrestamosPage() {
                                                 ]
                                             }, libro.id, true, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 475,
+                                                lineNumber: 500,
                                                 columnNumber: 19
                                             }, this))
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 464,
+                                    lineNumber: 489,
                                     columnNumber: 15
                                 }, this),
                                 sinStock && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1637,13 +1718,13 @@ function PrestamosPage() {
                                     children: "⚠️ Este libro no tiene stock disponible para prestar."
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 481,
+                                    lineNumber: 506,
                                     columnNumber: 17
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 460,
+                            lineNumber: 485,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1655,7 +1736,7 @@ function PrestamosPage() {
                                     children: "Cantidad a Prestar"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 488,
+                                    lineNumber: 513,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1671,7 +1752,7 @@ function PrestamosPage() {
                                     className: stockInsuficiente ? 'border-orange-500 focus:ring-orange-500' : ''
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 491,
+                                    lineNumber: 516,
                                     columnNumber: 15
                                 }, this),
                                 stockInsuficiente && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1683,13 +1764,13 @@ function PrestamosPage() {
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 501,
+                                    lineNumber: 526,
                                     columnNumber: 17
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 487,
+                            lineNumber: 512,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1701,7 +1782,7 @@ function PrestamosPage() {
                                     children: "Fecha de Devolución Sugerida"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 508,
+                                    lineNumber: 533,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
@@ -1715,13 +1796,13 @@ function PrestamosPage() {
                                     required: true
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 511,
+                                    lineNumber: 536,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 507,
+                            lineNumber: 532,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1735,7 +1816,7 @@ function PrestamosPage() {
                                     children: "Cancelar"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 521,
+                                    lineNumber: 546,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
@@ -1745,24 +1826,24 @@ function PrestamosPage() {
                                     children: "Confirmar Préstamo"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 529,
+                                    lineNumber: 554,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 520,
+                            lineNumber: 545,
                             columnNumber: 13
                         }, this)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/prestamos/page.js",
-                    lineNumber: 438,
+                    lineNumber: 463,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/prestamos/page.js",
-                lineNumber: 432,
+                lineNumber: 457,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
@@ -1788,7 +1869,7 @@ function PrestamosPage() {
                                             children: "Libro:"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 550,
+                                            lineNumber: 575,
                                             columnNumber: 15
                                         }, this),
                                         " ",
@@ -1796,7 +1877,7 @@ function PrestamosPage() {
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 549,
+                                    lineNumber: 574,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1807,7 +1888,7 @@ function PrestamosPage() {
                                             children: "Socio:"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 553,
+                                            lineNumber: 578,
                                             columnNumber: 15
                                         }, this),
                                         " ",
@@ -1815,7 +1896,7 @@ function PrestamosPage() {
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 552,
+                                    lineNumber: 577,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1826,13 +1907,105 @@ function PrestamosPage() {
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 555,
+                                    lineNumber: 580,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 548,
+                            lineNumber: 573,
+                            columnNumber: 11
+                        }, this),
+                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                            className: "flex flex-col gap-4 p-4 border border-orange-200 rounded-lg bg-orange-50",
+                            children: [
+                                /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                    className: "flex items-center justify-between",
+                                    children: [
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("label", {
+                                            htmlFor: "presentaDanos",
+                                            className: "font-bold text-gray-700 text-lg cursor-pointer select-none",
+                                            children: "¿Presenta daños o requiere mantención?"
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 588,
+                                            columnNumber: 15
+                                        }, this),
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("input", {
+                                            id: "presentaDanos",
+                                            type: "checkbox",
+                                            className: "w-6 h-6 text-blue-600 border-gray-300 rounded focus:ring-blue-500 cursor-pointer",
+                                            checked: devolucionModal.presentaDanos,
+                                            onChange: (e)=>setDevolucionModal({
+                                                    ...devolucionModal,
+                                                    presentaDanos: e.target.checked,
+                                                    cantidadDanada: e.target.checked ? 1 : 0
+                                                })
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 591,
+                                            columnNumber: 15
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "[project]/src/app/prestamos/page.js",
+                                    lineNumber: 587,
+                                    columnNumber: 13
+                                }, this),
+                                devolucionModal.presentaDanos && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
+                                    className: "flex flex-col gap-2 animate-in fade-in slide-in-from-top-2",
+                                    children: [
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("label", {
+                                            htmlFor: "cantidadDanada",
+                                            className: "font-bold text-gray-700",
+                                            children: "Cantidad dañada / a mantención"
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 606,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
+                                            id: "cantidadDanada",
+                                            type: "number",
+                                            min: "1",
+                                            max: devolucionModal.cantidad,
+                                            value: devolucionModal.cantidadDanada,
+                                            onChange: (e)=>setDevolucionModal({
+                                                    ...devolucionModal,
+                                                    cantidadDanada: parseInt(e.target.value) || 0
+                                                }),
+                                            className: "bg-white",
+                                            required: true
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 609,
+                                            columnNumber: 17
+                                        }, this),
+                                        /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
+                                            className: "text-sm text-orange-700",
+                                            children: [
+                                                devolucionModal.cantidadDanada,
+                                                " ",
+                                                devolucionModal.cantidadDanada === 1 ? 'ejemplar' : 'ejemplares',
+                                                " se ",
+                                                devolucionModal.cantidadDanada === 1 ? 'restará' : 'restarán',
+                                                " del stock disponible."
+                                            ]
+                                        }, void 0, true, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 622,
+                                            columnNumber: 17
+                                        }, this)
+                                    ]
+                                }, void 0, true, {
+                                    fileName: "[project]/src/app/prestamos/page.js",
+                                    lineNumber: 605,
+                                    columnNumber: 15
+                                }, this)
+                            ]
+                        }, void 0, true, {
+                            fileName: "[project]/src/app/prestamos/page.js",
+                            lineNumber: 586,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1841,38 +2014,49 @@ function PrestamosPage() {
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("label", {
                                     htmlFor: "observaciones",
                                     className: "font-bold text-gray-700 text-lg",
-                                    children: "Observaciones (Opcional)"
-                                }, void 0, false, {
+                                    children: [
+                                        "Observaciones ",
+                                        devolucionModal.presentaDanos ? /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
+                                            className: "text-red-500",
+                                            children: "(Obligatorio)"
+                                        }, void 0, false, {
+                                            fileName: "[project]/src/app/prestamos/page.js",
+                                            lineNumber: 631,
+                                            columnNumber: 62
+                                        }, this) : '(Opcional)'
+                                    ]
+                                }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 561,
+                                    lineNumber: 630,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Input$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Input"], {
                                     id: "observaciones",
                                     type: "text",
-                                    placeholder: "Ej: Libro devuelto en buen estado, hojas dobladas, etc.",
+                                    placeholder: devolucionModal.presentaDanos ? "Describa detalladamente el daño o motivo de mantención..." : "Ej: Libro devuelto en buen estado, hojas dobladas, etc.",
                                     value: devolucionModal.observaciones,
                                     onChange: (e)=>setDevolucionModal({
                                             ...devolucionModal,
                                             observaciones: e.target.value
-                                        })
+                                        }),
+                                    required: devolucionModal.presentaDanos
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 564,
+                                    lineNumber: 633,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
                                     className: "text-sm text-gray-500",
-                                    children: "Estas observaciones quedarán registradas en el historial de devoluciones."
+                                    children: devolucionModal.presentaDanos ? "El detalle del daño es crucial para el seguimiento de mantención." : "Estas observaciones quedarán registradas en el historial de devoluciones."
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 571,
+                                    lineNumber: 641,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 560,
+                            lineNumber: 629,
                             columnNumber: 11
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -1889,7 +2073,7 @@ function PrestamosPage() {
                                     children: "Cancelar"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 577,
+                                    lineNumber: 649,
                                     columnNumber: 13
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Button$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Button"], {
@@ -1898,24 +2082,24 @@ function PrestamosPage() {
                                     children: "Confirmar Recepción"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 585,
+                                    lineNumber: 657,
                                     columnNumber: 13
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 576,
+                            lineNumber: 648,
                             columnNumber: 11
                         }, this)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/prestamos/page.js",
-                    lineNumber: 547,
+                    lineNumber: 572,
                     columnNumber: 9
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/prestamos/page.js",
-                lineNumber: 541,
+                lineNumber: 566,
                 columnNumber: 7
             }, this),
             /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])(__TURBOPACK__imported__module__$5b$project$5d2f$src$2f$components$2f$ui$2f$Modal$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["Modal"], {
@@ -1931,7 +2115,7 @@ function PrestamosPage() {
                             children: "Detalle de Devolución"
                         }, void 0, false, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 601,
+                            lineNumber: 673,
                             columnNumber: 13
                         }, void 0),
                         detalleModal.registro && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -1939,13 +2123,13 @@ function PrestamosPage() {
                             children: (detalleModal.registro.dias_atraso || 0) <= 0 ? 'A tiempo' : 'Atrasado'
                         }, void 0, false, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 603,
+                            lineNumber: 675,
                             columnNumber: 15
                         }, void 0)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/prestamos/page.js",
-                    lineNumber: 600,
+                    lineNumber: 672,
                     columnNumber: 11
                 }, void 0),
                 showCloseButton: false,
@@ -1965,14 +2149,14 @@ function PrestamosPage() {
                                                     size: 16
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 622,
+                                                    lineNumber: 694,
                                                     columnNumber: 19
                                                 }, this),
                                                 " Socio"
                                             ]
                                         }, void 0, true, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 621,
+                                            lineNumber: 693,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1980,7 +2164,7 @@ function PrestamosPage() {
                                             children: detalleModal.registro.socio || 'Desconocido'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 624,
+                                            lineNumber: 696,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -1988,13 +2172,13 @@ function PrestamosPage() {
                                             children: detalleModal.registro.socio_rut || 'RUT no disponible'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 625,
+                                            lineNumber: 697,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 620,
+                                    lineNumber: 692,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2007,14 +2191,14 @@ function PrestamosPage() {
                                                     size: 16
                                                 }, void 0, false, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 630,
+                                                    lineNumber: 702,
                                                     columnNumber: 19
                                                 }, this),
                                                 " Libro"
                                             ]
                                         }, void 0, true, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 629,
+                                            lineNumber: 701,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2022,7 +2206,7 @@ function PrestamosPage() {
                                             children: detalleModal.registro.libro || 'Desconocido'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 632,
+                                            lineNumber: 704,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2036,7 +2220,7 @@ function PrestamosPage() {
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 634,
+                                                    lineNumber: 706,
                                                     columnNumber: 19
                                                 }, this),
                                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("span", {
@@ -2047,25 +2231,25 @@ function PrestamosPage() {
                                                     ]
                                                 }, void 0, true, {
                                                     fileName: "[project]/src/app/prestamos/page.js",
-                                                    lineNumber: 635,
+                                                    lineNumber: 707,
                                                     columnNumber: 19
                                                 }, this)
                                             ]
                                         }, void 0, true, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 633,
+                                            lineNumber: 705,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 628,
+                                    lineNumber: 700,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 619,
+                            lineNumber: 691,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2081,12 +2265,12 @@ function PrestamosPage() {
                                                 className: "text-blue-600"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 646,
+                                                lineNumber: 718,
                                                 columnNumber: 19
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 645,
+                                            lineNumber: 717,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2094,7 +2278,7 @@ function PrestamosPage() {
                                             children: "Fecha de Préstamo"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 648,
+                                            lineNumber: 720,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2102,13 +2286,13 @@ function PrestamosPage() {
                                             children: detalleModal.registro.fecha_prestamo ? new Date(detalleModal.registro.fecha_prestamo.split('T')[0] + 'T12:00:00').toLocaleDateString('es-CL') : 'N/A'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 649,
+                                            lineNumber: 721,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 644,
+                                    lineNumber: 716,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2121,12 +2305,12 @@ function PrestamosPage() {
                                                 className: "text-gray-600"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 656,
+                                                lineNumber: 728,
                                                 columnNumber: 19
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 655,
+                                            lineNumber: 727,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2134,7 +2318,7 @@ function PrestamosPage() {
                                             children: "Fecha Estimada de Entrega"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 658,
+                                            lineNumber: 730,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2142,13 +2326,13 @@ function PrestamosPage() {
                                             children: detalleModal.registro.fecha_devolucion_estimada ? new Date(detalleModal.registro.fecha_devolucion_estimada.split('T')[0] + 'T12:00:00').toLocaleDateString('es-CL') : 'N/A'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 659,
+                                            lineNumber: 731,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 654,
+                                    lineNumber: 726,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2161,12 +2345,12 @@ function PrestamosPage() {
                                                 className: "text-green-600"
                                             }, void 0, false, {
                                                 fileName: "[project]/src/app/prestamos/page.js",
-                                                lineNumber: 666,
+                                                lineNumber: 738,
                                                 columnNumber: 19
                                             }, this)
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 665,
+                                            lineNumber: 737,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2174,7 +2358,7 @@ function PrestamosPage() {
                                             children: "Fecha Real de Entrega"
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 668,
+                                            lineNumber: 740,
                                             columnNumber: 17
                                         }, this),
                                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
@@ -2182,19 +2366,19 @@ function PrestamosPage() {
                                             children: detalleModal.registro.fecha_devolucion_real ? new Date(detalleModal.registro.fecha_devolucion_real.split('T')[0] + 'T12:00:00').toLocaleDateString('es-CL') : 'N/A'
                                         }, void 0, false, {
                                             fileName: "[project]/src/app/prestamos/page.js",
-                                            lineNumber: 669,
+                                            lineNumber: 741,
                                             columnNumber: 17
                                         }, this)
                                     ]
                                 }, void 0, true, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 664,
+                                    lineNumber: 736,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 643,
+                            lineNumber: 715,
                             columnNumber: 13
                         }, this),
                         detalleModal.registro.dias_atraso > 0 && /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2208,12 +2392,12 @@ function PrestamosPage() {
                                 ]
                             }, void 0, true, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 678,
+                                lineNumber: 750,
                                 columnNumber: 17
                             }, this)
                         }, void 0, false, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 677,
+                            lineNumber: 749,
                             columnNumber: 15
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2224,7 +2408,7 @@ function PrestamosPage() {
                                     children: "Observaciones Registradas"
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 686,
+                                    lineNumber: 758,
                                     columnNumber: 15
                                 }, this),
                                 /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2234,25 +2418,25 @@ function PrestamosPage() {
                                         children: detalleModal.registro.observaciones
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 689,
+                                        lineNumber: 761,
                                         columnNumber: 19
                                     }, this) : /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("p", {
                                         className: "text-gray-500 italic",
                                         children: "Sin observaciones registradas."
                                     }, void 0, false, {
                                         fileName: "[project]/src/app/prestamos/page.js",
-                                        lineNumber: 691,
+                                        lineNumber: 763,
                                         columnNumber: 19
                                     }, this)
                                 }, void 0, false, {
                                     fileName: "[project]/src/app/prestamos/page.js",
-                                    lineNumber: 687,
+                                    lineNumber: 759,
                                     columnNumber: 15
                                 }, this)
                             ]
                         }, void 0, true, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 685,
+                            lineNumber: 757,
                             columnNumber: 13
                         }, this),
                         /*#__PURE__*/ (0, __TURBOPACK__imported__module__$5b$project$5d2f$node_modules$2f$next$2f$dist$2f$compiled$2f$react$2f$jsx$2d$dev$2d$runtime$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["jsxDEV"])("div", {
@@ -2268,33 +2452,33 @@ function PrestamosPage() {
                                 children: "Cerrar"
                             }, void 0, false, {
                                 fileName: "[project]/src/app/prestamos/page.js",
-                                lineNumber: 697,
+                                lineNumber: 769,
                                 columnNumber: 15
                             }, this)
                         }, void 0, false, {
                             fileName: "[project]/src/app/prestamos/page.js",
-                            lineNumber: 696,
+                            lineNumber: 768,
                             columnNumber: 13
                         }, this)
                     ]
                 }, void 0, true, {
                     fileName: "[project]/src/app/prestamos/page.js",
-                    lineNumber: 616,
+                    lineNumber: 688,
                     columnNumber: 11
                 }, this)
             }, void 0, false, {
                 fileName: "[project]/src/app/prestamos/page.js",
-                lineNumber: 596,
+                lineNumber: 668,
                 columnNumber: 7
             }, this)
         ]
     }, void 0, true, {
         fileName: "[project]/src/app/prestamos/page.js",
-        lineNumber: 191,
+        lineNumber: 216,
         columnNumber: 5
     }, this);
 }
-_s(PrestamosPage, "rOXUW1KOtvR9U1Rp+xyy6IaoHfI=", false, function() {
+_s(PrestamosPage, "u/ZbcJw0U48goOIzJSpMRD3jEeI=", false, function() {
     return [
         __TURBOPACK__imported__module__$5b$project$5d2f$src$2f$context$2f$AuthContext$2e$js__$5b$app$2d$client$5d$__$28$ecmascript$29$__["useAuth"]
     ];

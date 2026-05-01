@@ -36,7 +36,9 @@ export default function PrestamosPage() {
     observaciones: "",
     libroTitulo: "",
     socioNombre: "",
-    cantidad: 1
+    cantidad: 1,
+    presentaDanos: false,
+    cantidadDanada: 0
   });
 
   const [detalleModal, setDetalleModal] = useState({
@@ -125,27 +127,50 @@ export default function PrestamosPage() {
       observaciones: "",
       libroTitulo: prestamo.libros?.titulo || "Libro",
       socioNombre: prestamo.socios?.nombre_completo || "Socio",
-      cantidad: prestamo.cantidad || 1
+      cantidad: prestamo.cantidad || 1,
+      presentaDanos: false,
+      cantidadDanada: 0
     });
   };
 
   const confirmarDevolucion = async (e) => {
     e.preventDefault();
+
+    // Validación: Si presenta daños, las observaciones son obligatorias
+    if (devolucionModal.presentaDanos && !devolucionModal.observaciones.trim()) {
+      toast.error("Campo obligatorio", {
+        description: "Por favor, detalle los daños en las observaciones.",
+      });
+      return;
+    }
+
+    // Validación: Cantidad dañada no puede ser superior a la prestada
+    if (devolucionModal.presentaDanos && (devolucionModal.cantidadDanada > devolucionModal.cantidad || devolucionModal.cantidadDanada <= 0)) {
+      toast.error("Cantidad inválida", {
+        description: `La cantidad dañada debe ser entre 1 y ${devolucionModal.cantidad}.`,
+      });
+      return;
+    }
+
     const loadingToast = toast.loading("Procesando devolución...");
     
     try {
       await prestamosService.devolverPrestamo(
         devolucionModal.prestamoId, 
         devolucionModal.libroId, 
-        devolucionModal.observaciones
+        devolucionModal.observaciones,
+        devolucionModal.presentaDanos,
+        devolucionModal.cantidadDanada
       );
       
       toast.success(`¡Recepción exitosa!`, {
         id: loadingToast,
-        description: `Se han reintegrado ${devolucionModal.cantidad} ${devolucionModal.cantidad === 1 ? 'ejemplar' : 'ejemplares'} al inventario correctamente.`,
+        description: devolucionModal.presentaDanos 
+          ? `Se han reintegrado ${devolucionModal.cantidad - devolucionModal.cantidadDanada} ejemplares y ${devolucionModal.cantidadDanada} han pasado a mantención.`
+          : `Se han reintegrado ${devolucionModal.cantidad} ${devolucionModal.cantidad === 1 ? 'ejemplar' : 'ejemplares'} al inventario correctamente.`,
       });
       
-      setDevolucionModal({ isOpen: false, prestamoId: null, libroId: null, observaciones: "", libroTitulo: "", socioNombre: "" });
+      setDevolucionModal({ isOpen: false, prestamoId: null, libroId: null, observaciones: "", libroTitulo: "", socioNombre: "", presentaDanos: false, cantidadDanada: 0 });
       await cargarDatos();
     } catch (error) {
       toast.error("Error al devolver libro", {
@@ -557,19 +582,66 @@ export default function PrestamosPage() {
             </p>
           </div>
 
+          {/* Gestión de Daños */}
+          <div className="flex flex-col gap-4 p-4 border border-orange-200 rounded-lg bg-orange-50">
+            <div className="flex items-center justify-between">
+              <label htmlFor="presentaDanos" className="font-bold text-gray-700 text-lg cursor-pointer select-none">
+                ¿Presenta daños o requiere mantención?
+              </label>
+              <input
+                id="presentaDanos"
+                type="checkbox"
+                className="w-6 h-6 text-blue-600 border-gray-300 rounded focus:ring-blue-500 cursor-pointer"
+                checked={devolucionModal.presentaDanos}
+                onChange={(e) => setDevolucionModal({ 
+                  ...devolucionModal, 
+                  presentaDanos: e.target.checked,
+                  cantidadDanada: e.target.checked ? 1 : 0 
+                })}
+              />
+            </div>
+
+            {devolucionModal.presentaDanos && (
+              <div className="flex flex-col gap-2 animate-in fade-in slide-in-from-top-2">
+                <label htmlFor="cantidadDanada" className="font-bold text-gray-700">
+                  Cantidad dañada / a mantención
+                </label>
+                <Input
+                  id="cantidadDanada"
+                  type="number"
+                  min="1"
+                  max={devolucionModal.cantidad}
+                  value={devolucionModal.cantidadDanada}
+                  onChange={(e) => setDevolucionModal({ 
+                    ...devolucionModal, 
+                    cantidadDanada: parseInt(e.target.value) || 0 
+                  })}
+                  className="bg-white"
+                  required
+                />
+                <p className="text-sm text-orange-700">
+                  {devolucionModal.cantidadDanada} {devolucionModal.cantidadDanada === 1 ? 'ejemplar' : 'ejemplares'} se {devolucionModal.cantidadDanada === 1 ? 'restará' : 'restarán'} del stock disponible.
+                </p>
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-col gap-2">
             <label htmlFor="observaciones" className="font-bold text-gray-700 text-lg">
-              Observaciones (Opcional)
+              Observaciones {devolucionModal.presentaDanos ? <span className="text-red-500">(Obligatorio)</span> : '(Opcional)'}
             </label>
             <Input
               id="observaciones"
               type="text"
-              placeholder="Ej: Libro devuelto en buen estado, hojas dobladas, etc."
+              placeholder={devolucionModal.presentaDanos ? "Describa detalladamente el daño o motivo de mantención..." : "Ej: Libro devuelto en buen estado, hojas dobladas, etc."}
               value={devolucionModal.observaciones}
               onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
+              required={devolucionModal.presentaDanos}
             />
             <p className="text-sm text-gray-500">
-              Estas observaciones quedarán registradas en el historial de devoluciones.
+              {devolucionModal.presentaDanos 
+                ? "El detalle del daño es crucial para el seguimiento de mantención."
+                : "Estas observaciones quedarán registradas en el historial de devoluciones."}
             </p>
           </div>
 
