@@ -205,9 +205,104 @@ export default function InventarioPage() {
         </div>
       </div>
 
-      {/* Tabla de inventario responsiva y accesible */}
+      {/* Vista en Tabla (Desktop) y Cards (Mobile) */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        
+        {/* Vista Mobile (Cards) */}
+        <div className="md:hidden flex flex-col divide-y divide-gray-100">
+          {isLoading ? (
+            <div className="p-4">
+              <TableSkeleton rows={5} />
+            </div>
+          ) : librosFiltrados.length === 0 ? (
+            <div className="p-8 text-center text-gray-500">
+              No hay libros registrados con los filtros seleccionados.
+            </div>
+          ) : (
+            librosFiltrados.map((libro) => (
+              <div key={libro.id} className="p-4 flex flex-col gap-3 hover:bg-gray-50 active:bg-gray-100 transition-colors">
+                <div className="flex justify-between items-start">
+                  <div className="flex flex-col">
+                    <span className="font-bold text-gray-900 text-lg leading-tight">{libro.titulo}</span>
+                    <span className="text-sm text-gray-500">{libro.autor || "-"}</span>
+                  </div>
+                  {(() => {
+                    const pct = libro.porcentaje_disponible;
+                    let label = "Disp.";
+                    let style = "bg-green-100 text-green-800";
+                    let Icon = CheckCircle2;
+
+                    if (pct === 0) {
+                      label = "Agotado";
+                      style = "bg-red-100 text-red-800";
+                      Icon = XCircle;
+                    } else if (pct <= 50) {
+                      label = "Crítico";
+                      style = "bg-yellow-100 text-yellow-800";
+                      Icon = AlertTriangle;
+                    }
+
+                    return (
+                      <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 ${style}`}>
+                        <Icon size={12} />
+                        {label}
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1 w-full">
+                    <div className="flex justify-between text-xs font-medium text-gray-600">
+                      <span>{libro.stock_disponible} / {libro.stock_total}</span>
+                      <span>{libro.porcentaje_disponible}%</span>
+                    </div>
+                    <div className="w-full bg-gray-200 rounded-full h-1.5">
+                      <div 
+                        className={`h-1.5 rounded-full transition-all duration-500 ${
+                          libro.porcentaje_disponible > 50 ? 'bg-green-500' :
+                          libro.porcentaje_disponible >= 20 ? 'bg-yellow-500' :
+                          'bg-red-500'
+                        }`}
+                        style={{ width: `${libro.porcentaje_disponible}%` }}
+                      />
+                    </div>
+                  </div>
+                  
+                  {libro.stock_en_reparacion > 0 && (
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-1 rounded-md shrink-0">
+                      <Wrench size={12} />
+                      {libro.stock_en_reparacion} taller
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex gap-2 mt-2">
+                  <Button
+                    variant="outline"
+                    className="flex-1 min-h-[44px] border-blue-200 text-blue-700 font-bold active:scale-95"
+                    onClick={() => setDetalleModal({ isOpen: true, libro })}
+                  >
+                    <Eye size={18} className="mr-2" /> Detalle
+                  </Button>
+                  
+                  {libro.stock_en_reparacion > 0 && (
+                    <Button
+                      variant="outline"
+                      className="flex-1 min-h-[44px] border-orange-200 text-orange-700 font-bold active:scale-95"
+                      onClick={() => setMantencionModal({ isOpen: true, libro, cantidadALiberar: libro.stock_en_reparacion })}
+                    >
+                      <Wrench size={18} className="mr-2" /> Reparado
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Vista Desktop (Table) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-lg">
             <thead className="bg-gray-100 text-gray-700 border-b-2 border-gray-300">
               <tr>
@@ -376,6 +471,7 @@ export default function InventarioPage() {
               </label>
               <Input 
                 id="isbn"
+                inputMode="numeric"
                 value={formData.isbn}
                 onChange={(e) => setFormData({ ...formData, isbn: e.target.value })}
                 placeholder="Ej. 9788424115005"
@@ -402,9 +498,10 @@ export default function InventarioPage() {
             <Input 
               id="stock_total"
               type="number"
+              inputMode="numeric"
               min="1"
               value={formData.stock_total}
-              onChange={(e) => setFormData({ ...formData, stock_total: Number(e.target.value) })}
+              onChange={(e) => setFormData({ ...formData, stock_total: parseInt(e.target.value) || 1 })}
               required 
             />
           </div>
@@ -446,6 +543,7 @@ export default function InventarioPage() {
               <Input
                 id="cantidadALiberar"
                 type="number"
+                inputMode="numeric"
                 min="1"
                 max={mantencionModal.libro.stock_en_reparacion}
                 value={mantencionModal.cantidadALiberar}

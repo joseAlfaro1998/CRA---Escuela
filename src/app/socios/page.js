@@ -166,7 +166,43 @@ export default function SociosPage() {
 
       {/* Tabla de Socios */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
+        
+        {/* Vista Mobile (Cards) */}
+        <div className="md:hidden flex flex-col divide-y divide-gray-100">
+          {isLoading ? (
+            <div className="p-4">
+              <TableSkeleton rows={5} />
+            </div>
+          ) : sociosFiltrados.length === 0 ? (
+            <div className="p-8 text-center text-gray-500">
+              No se encontraron socios registrados.
+            </div>
+          ) : (
+            sociosFiltrados.map((socio) => (
+              <div key={socio.id} className="p-4 flex flex-col gap-2 hover:bg-gray-50 active:bg-gray-100 transition-colors">
+                <div className="flex justify-between items-start">
+                  <span className="font-bold text-gray-900 text-lg leading-tight">{socio.nombre_completo}</span>
+                  <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                    socio.tipo === 'Estudiante' ? 'bg-green-100 text-green-800' :
+                    socio.tipo === 'Profesor' ? 'bg-purple-100 text-purple-800' :
+                    'bg-gray-100 text-gray-800'
+                  }`}>
+                    {socio.tipo}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center text-sm text-gray-600 mt-1">
+                  <span className="font-mono">{socio.rut}</span>
+                  <span className="font-medium bg-gray-100 px-2 py-0.5 rounded text-gray-700">
+                    {socio.curso || "Sin Curso"}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Vista Desktop (Table) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-lg">
             <thead className="bg-gray-100 text-gray-700 border-b-2 border-gray-300">
               <tr>
