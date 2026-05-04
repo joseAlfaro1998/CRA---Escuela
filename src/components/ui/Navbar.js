@@ -43,7 +43,7 @@ export default function Navbar() {
   ];
 
   return (
-    <nav aria-label="Navegación principal" className="flex items-center gap-4">
+    <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-4">
       <ul className="flex gap-2 text-lg">
         {links.map((link) => {
           const isActive = pathname === link.href;

@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 // POR QUÉ: La encargada tiene movilidad reducida. Botones más grandes (min-h-[48px]) 
 // y con buen contraste previenen clics accidentales y reducen la fatiga motriz.
 export function Button({ className, variant = "primary", size = "lg", ...props }) {
-  const baseStyles = "inline-flex items-center justify-center font-semibold rounded-lg transition-colors focus:outline-none focus:ring-4 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
+  const baseStyles = "inline-flex items-center justify-center font-semibold rounded-lg transition-all active:scale-[0.98] focus:outline-none focus:ring-4 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
   
   const variants = {
     primary: "bg-blue-700 text-white hover:bg-blue-800 focus:ring-blue-500",

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { InstallPWA } from "@/components/ui/InstallPWA";
 import { toast } from "sonner";
 import { librosService } from "@/services/librosService";
 import { useRouter } from "next/navigation";
@@ -78,6 +79,9 @@ export function DashboardClientWrapper({
           </Link>
         </div>
       </div>
+
+      {/* Componente PWA Install (Aparecerá dinámicamente si el navegador lo permite) */}
+      <InstallPWA />
 
       {/* Tarjetas de Resumen (KPIs) */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">

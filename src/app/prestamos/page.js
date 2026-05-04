@@ -292,7 +292,59 @@ export default function PrestamosPage() {
         </div>
         <div className="overflow-x-auto">
           {!mostrarHistorial ? (
-            <table className="w-full text-left text-lg">
+            <>
+              {/* Vista Mobile (Cards) - Activos */}
+              <div className="md:hidden flex flex-col divide-y divide-gray-100">
+                {isLoading ? (
+                  <div className="p-4"><TableSkeleton rows={3} /></div>
+                ) : prestamosFiltrados.length === 0 ? (
+                  <div className="p-8 text-center text-gray-500">No hay préstamos activos.</div>
+                ) : (
+                  prestamosFiltrados.map((prestamo) => {
+                    const fechaVencimiento = new Date(prestamo.fecha_devolucion_estimada);
+                    fechaVencimiento.setHours(0, 0, 0, 0);
+                    const diferenciaTiempo = fechaVencimiento.getTime() - (new Date().setHours(0, 0, 0, 0));
+                    const diferenciaDias = Math.ceil(diferenciaTiempo / (1000 * 3600 * 24));
+                    const estaAtrasado = prestamo.estado === 'Atrasado' || (prestamo.estado !== 'Devuelto' && diferenciaDias < 0);
+                    let colorIcono = "text-green-500";
+                    if (estaAtrasado) colorIcono = "text-red-500";
+                    else if (diferenciaDias <= 3) colorIcono = "text-orange-500";
+
+                    return (
+                      <div key={prestamo.id} className={`p-4 flex flex-col gap-3 ${estaAtrasado ? 'bg-red-50/30' : ''}`}>
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="flex flex-col">
+                            <span className="font-bold text-gray-900 leading-tight">
+                              {prestamo.libros?.titulo || 'Libro Desconocido'}
+                              {prestamo.cantidad > 1 && (
+                                <span className="ml-1 bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.5 rounded-full">x{prestamo.cantidad}</span>
+                              )}
+                            </span>
+                            <span className="text-sm text-gray-600">{prestamo.socios?.nombre_completo || 'Socio'}</span>
+                          </div>
+                          <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${estaAtrasado ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+                            {estaAtrasado ? 'Atrasado' : 'Activo'}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-sm text-gray-700">
+                          <CalendarDays size={16} className={colorIcono} />
+                          Vence: <span className="font-bold">{fechaVencimiento.toLocaleDateString('es-CL')}</span>
+                        </div>
+                        <Button 
+                          variant="secondary"
+                          className="w-full mt-1 min-h-[44px]"
+                          onClick={() => handleDevolucionClick(prestamo)}
+                        >
+                          Recibir Devolución
+                        </Button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Vista Desktop (Table) - Activos */}
+              <table className="hidden md:table w-full text-left text-lg">
               <thead className="bg-gray-100 text-gray-700 border-b-2 border-gray-300">
                 <tr>
                   <th scope="col" className="px-6 py-4 font-bold">Libro</th>
@@ -376,8 +428,57 @@ export default function PrestamosPage() {
                 )}
               </tbody>
             </table>
+            </>
           ) : (
-            <table className="w-full text-left text-lg">
+            <>
+              {/* Vista Mobile (Cards) - Historial */}
+              <div className="md:hidden flex flex-col divide-y divide-gray-100">
+                {isLoading ? (
+                  <div className="p-4"><TableSkeleton rows={3} /></div>
+                ) : historialFiltrado.length === 0 ? (
+                  <div className="p-8 text-center text-gray-500">No hay registros en el historial.</div>
+                ) : (
+                  historialFiltrado.map((h, index) => {
+                    const diasAtraso = h.dias_atraso || 0;
+                    const aTiempo = diasAtraso <= 0;
+                    return (
+                      <div key={h.id || index} className="p-4 flex flex-col gap-3">
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="flex flex-col">
+                            <span className="font-bold text-gray-900 leading-tight">
+                              {h.titulo_libro || h.libro || h.titulo || 'Desconocido'}
+                              {h.cantidad > 1 && (
+                                <span className="ml-1 bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.5 rounded-full">x{h.cantidad}</span>
+                              )}
+                            </span>
+                            <span className="text-sm text-gray-600">{h.nombre_socio || h.socio || h.nombre_completo || 'Desconocido'}</span>
+                          </div>
+                          <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${aTiempo ? 'bg-green-100 text-green-800' : 'bg-orange-100 text-orange-800'}`}>
+                            {aTiempo ? 'A tiempo' : `Atraso: ${diasAtraso}d`}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center text-xs text-gray-500 mt-1">
+                          <span>Préstamo: {h.fecha_prestamo ? new Date(h.fecha_prestamo).toLocaleDateString('es-CL') : 'N/A'}</span>
+                          <span className="flex items-center gap-1">
+                            <CheckCircle size={14} className="text-green-500" />
+                            {h.fecha_devolucion_real ? new Date(h.fecha_devolucion_real).toLocaleDateString('es-CL') : 'N/A'}
+                          </span>
+                        </div>
+                        <Button
+                          variant="outline"
+                          className="w-full mt-2 min-h-[44px]"
+                          onClick={() => abrirDetalleHistorial(h)}
+                        >
+                          <Eye size={18} className="mr-2" /> Ver Detalles
+                        </Button>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+
+              {/* Vista Desktop (Table) - Historial */}
+              <table className="hidden md:table w-full text-left text-lg">
               <thead className="bg-gray-100 text-gray-700 border-b-2 border-gray-300">
                 <tr>
                   <th scope="col" className="px-6 py-4 font-bold">Libro</th>
@@ -449,6 +550,7 @@ export default function PrestamosPage() {
                 )}
               </tbody>
             </table>
+            </>
           )}
         </div>
       </div>
