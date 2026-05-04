@@ -20,6 +20,7 @@ export function InstallPWA() {
 
     // Escuchar el evento de instalación nativo
     const handleBeforeInstallPrompt = (e) => {
+      console.log("PWA: beforeinstallprompt capturado");
       // Prevenir que Chrome muestre el prompt automáticamente
       e.preventDefault();
       // Guardar el evento para poder lanzarlo después desde nuestro botón
@@ -28,6 +29,17 @@ export function InstallPWA() {
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
+
+    // Verificar si el Service Worker está registrado
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(registrations => {
+        if (registrations.length > 0) {
+          console.log("PWA: Service Worker ya está registrado");
+        } else {
+          console.log("PWA: No se encontró Service Worker registrado");
+        }
+      });
+    }
 
     // Escuchar cuando la app finalmente se instale con éxito
     const handleAppInstalled = () => {
