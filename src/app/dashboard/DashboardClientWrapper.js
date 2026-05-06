@@ -64,11 +64,12 @@ export function DashboardClientWrapper({
             Panel de <span className="font-black text-blue-700">Control CRA</span>
           </h2>
           <p className="text-gray-500 text-lg font-medium mt-1">
-            Gestión proactiva de la biblioteca escolar.
+            Bienvenido/a. Aquí tienes el estado general de la biblioteca.
           </p>
         </div>
         
-        <div className="flex flex-wrap gap-4">
+        {/* Accesos rápidos ocultos en móvil para priorizar el BottomNav. */}
+        <div className="hidden md:flex flex-wrap gap-4">
           <Link href="/prestamos" className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-blue-100 group">
             <Handshake size={20} className="group-hover:scale-110 transition-transform" />
             <span>Registrar Préstamo</span>
@@ -282,7 +283,8 @@ export function DashboardClientWrapper({
                 </div>
               )}
               
-              <Link href="/socios" className="mt-2">
+              {/* INTENCIÓN: Ocultar gestión de socios en móvil para limpiar el Dashboard. */}
+              <Link href="/socios" className="mt-2 hidden md:block">
                 <button className="w-full py-4 bg-gray-900 hover:bg-black text-white font-bold rounded-xl transition-all shadow-lg flex items-center justify-center gap-2 group">
                   <span>Gestionar Socios</span>
                   <Users size={16} className="text-gray-400 group-hover:text-white transition-colors" />
