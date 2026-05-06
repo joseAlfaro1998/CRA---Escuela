@@ -16,8 +16,9 @@ export const config = {
      * - _next/static (static files)
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
-     * Feel free to modify this pattern to include more paths.
+     * - _next/src (internal source maps for libraries like Supabase)
+     * - source files (.ts, .tsx, .map)
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|_next/src|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ts|tsx|map)$).*)",
   ],
 };
