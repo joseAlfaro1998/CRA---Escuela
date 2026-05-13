@@ -45,13 +45,9 @@ export default function SociosPage() {
       setSociosFiltrados(data || []);
     } catch (error) {
       console.error("Error al cargar:", error);
-      // Fallback de demostración
-      const fallback = [
-        { id: 1, rut: "12.345.678-9", nombre_completo: "Juan Pérez", tipo: "Estudiante", curso: "7mo Básico" },
-        { id: 2, rut: "23.456.789-0", nombre_completo: "María González", tipo: "Profesor", curso: "Lenguaje" },
-      ];
-      setSocios(fallback);
-      setSociosFiltrados(fallback);
+      toast.error("Error de conexión", {
+        description: "No se pudieron cargar los socios desde el servidor."
+      });
     } finally {
       setIsLoading(false);
     }

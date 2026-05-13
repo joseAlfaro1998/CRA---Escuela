@@ -1,6 +1,7 @@
 import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { sociosService } from "@/services/sociosService";
+import { activosService } from "@/services/activosService";
 import { createClient } from "@/utils/supabase/server";
 import { CalendarX, AlertTriangle, BookOpen, BookCheck, Wrench, BarChart3, Users, CheckCircle2, Zap, Handshake, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -16,14 +17,18 @@ export default async function DashboardPage() {
   let librosPopulares = [];
   let sociosDeudores = [];
   let librosEnMantencion = [];
+  let equiposEnMantencion = [];
+  let metricasEquipos = { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
 
   try {
-    const [prestamos, resumen, populares, deudores, inventarioCompleto] = await Promise.all([
+    const [prestamos, resumen, populares, deudores, inventarioCompleto, equiposMetricas, todosLosActivos] = await Promise.all([
       prestamosService.obtenerPrestamosActivos(supabase),
       librosService.obtenerResumenInventario(supabase),
       librosService.obtenerLibrosPopulares(supabase),
       sociosService.obtenerSociosDeudores(supabase),
-      librosService.obtenerLibros(supabase)
+      librosService.obtenerLibros(supabase),
+      activosService.obtenerMetricasDashboard(supabase),
+      activosService.obtenerActivos(supabase)
     ]);
     
     prestamosActivos = prestamos || [];
@@ -31,16 +36,20 @@ export default async function DashboardPage() {
     librosPopulares = populares || [];
     sociosDeudores = deudores || [];
     librosEnMantencion = (inventarioCompleto || []).filter(l => l.stock_en_reparacion > 0);
+    equiposEnMantencion = (todosLosActivos || []).filter(a => a.estado === 'En Mantención');
+    metricasEquipos = equiposMetricas || { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
   } catch (error) {
     console.error("Error al cargar datos en dashboard:", error);
   }
 
   const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
+  hoy.setHours(0, 0, 0, 0); // Forzar recompilación de HMR
 
   // Calcular alertas rápidas para el panel de la izquierda
   const alertas = prestamosActivos.map(p => {
     if (!p || p.estado === 'Devuelto') return null;
+    
+    const recursoNombre = p.libros?.titulo || p.activos?.nombre || "Recurso";
     
     const fechaVencimiento = new Date(p.fecha_devolucion_estimada);
     fechaVencimiento.setHours(0, 0, 0, 0);
@@ -66,7 +75,7 @@ export default async function DashboardPage() {
       iconoColor = "text-yellow-500";
     }
 
-    return tipoAlerta ? { ...p, tipoAlerta, colorClase, iconoColor, fechaVencimiento } : null;
+    return tipoAlerta ? { ...p, tipoAlerta, colorClase, iconoColor, fechaVencimiento, recursoNombre } : null;
   }).filter(Boolean);
 
   // Calcular porcentaje de disponibilidad (Protección contra división por cero)
@@ -84,6 +93,8 @@ export default async function DashboardPage() {
       librosPopulares={librosPopulares}
       sociosDeudores={sociosDeudores}
       librosEnMantencion={librosEnMantencion}
+      equiposEnMantencion={equiposEnMantencion}
+      metricasEquipos={metricasEquipos}
     />
   );
 }

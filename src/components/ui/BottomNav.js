@@ -3,7 +3,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Home, BookOpen, Handshake, Users, Menu, X, LogOut } from "lucide-react";
+import { Home, BookOpen, Handshake, Users, Menu, X, LogOut, Monitor } from "lucide-react";
 import { useState } from "react";
 import { logout } from "@/app/login/actions";
 
@@ -17,6 +17,7 @@ export default function BottomNav() {
   const links = [
     { href: "/dashboard", label: "Inicio", icon: Home },
     { href: "/inventario", label: "Libros", icon: BookOpen },
+    { href: "/dashboard/activos", label: "Equipos", icon: Monitor },
     { href: "/prestamos", label: "Préstamos", icon: Handshake },
     { href: "/socios", label: "Socios", icon: Users },
   ];

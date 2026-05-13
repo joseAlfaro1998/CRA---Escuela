@@ -24,13 +24,6 @@ export default function InventarioPage() {
   const [filtroStock, setFiltroStock] = useState("Todos"); // "Todos", "Stock Crítico", "Agotado"
   const [detalleModal, setDetalleModal] = useState({ isOpen: false, libro: null });
   
-  // Estado para el modal de mantención
-  const [mantencionModal, setMantencionModal] = useState({
-    isOpen: false,
-    libro: null,
-    cantidadALiberar: 1
-  });
-
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
     titulo: "", 
@@ -57,11 +50,9 @@ export default function InventarioPage() {
       setLibros(data || []); 
     } catch (error) {
       console.error("Error al cargar:", error);
-      const fallback = [
-        { id: 1, titulo: "Cien años de soledad", autor: "Gabriel García Márquez", stock_disponible: 3, stock_total: 3, porcentaje_disponible: 100, estado_stock: 'Disponible', cantidad_prestados: 0 },
-        { id: 2, titulo: "Papelucho", autor: "Marcela Paz", stock_disponible: 0, stock_total: 5, porcentaje_disponible: 0, estado_stock: 'Agotado', cantidad_prestados: 5 },
-      ];
-      setLibros(fallback);
+      toast.error("Error de conexión", {
+        description: "No se pudieron cargar los libros desde el servidor."
+      });
     } finally {
       setIsLoading(false);
     }
@@ -92,30 +83,6 @@ export default function InventarioPage() {
     }
 
     setLibrosFiltrados(filtrados);
-  };
-
-  const handleFinalizarMantencion = async (e) => {
-    e.preventDefault();
-    const loadingToast = toast.loading("Procesando alta de mantención...");
-    try {
-      await librosService.finalizarMantencionLibro(
-        mantencionModal.libro.id,
-        mantencionModal.cantidadALiberar
-      );
-      
-      toast.success("¡Inventario actualizado!", {
-        id: loadingToast,
-        description: `${mantencionModal.cantidadALiberar} ${mantencionModal.cantidadALiberar === 1 ? 'ejemplar ha' : 'ejemplares han'} vuelto a estantería.`,
-      });
-      
-      setMantencionModal({ isOpen: false, libro: null, cantidadALiberar: 1 });
-      await cargarLibros();
-    } catch (error) {
-      toast.error("Error al procesar", {
-        id: loadingToast,
-        description: error.message,
-      });
-    }
   };
 
   const handleSearch = (e) => {
@@ -285,16 +252,6 @@ export default function InventarioPage() {
                   >
                     <Eye size={18} className="mr-2" /> Detalle
                   </Button>
-                  
-                  {libro.stock_en_reparacion > 0 && (
-                    <Button
-                      variant="outline"
-                      className="flex-1 min-h-[44px] border-orange-200 text-orange-700 font-bold active:scale-95"
-                      onClick={() => setMantencionModal({ isOpen: true, libro, cantidadALiberar: libro.stock_en_reparacion })}
-                    >
-                      <Wrench size={18} className="mr-2" /> Reparado
-                    </Button>
-                  )}
                 </div>
               </div>
             ))
@@ -398,19 +355,6 @@ export default function InventarioPage() {
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-center gap-2 min-w-[100px]">
                         <div className="w-10 h-10 flex items-center justify-center">
-                          {libro.stock_en_reparacion > 0 && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setMantencionModal({ isOpen: true, libro, cantidadALiberar: libro.stock_en_reparacion })}
-                              className="text-orange-600 hover:text-orange-800 hover:bg-orange-100 rounded-full h-10 w-10 p-0"
-                              title="Finalizar reparación"
-                            >
-                              <Wrench size={20} />
-                            </Button>
-                          )}
-                        </div>
-                        <div className="w-10 h-10 flex items-center justify-center">
                           <Button
                             variant="ghost"
                             size="sm"
@@ -502,6 +446,7 @@ export default function InventarioPage() {
               min="1"
               value={formData.stock_total}
               onChange={(e) => setFormData({ ...formData, stock_total: parseInt(e.target.value) || 1 })}
+              onFocus={(e) => e.target.select()}
               required 
             />
           </div>
@@ -520,60 +465,6 @@ export default function InventarioPage() {
             </Button>
           </div>
         </form>
-      </Modal>
-
-      {/* Modal para finalizar mantención */}
-      <Modal
-        isOpen={mantencionModal.isOpen}
-        onClose={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
-        title="Finalizar Reparación"
-        showCloseButton={false}
-      >
-        {mantencionModal.libro && (
-          <form onSubmit={handleFinalizarMantencion} className="flex flex-col gap-5">
-            <div className="bg-orange-50 p-4 rounded-lg border border-orange-100">
-              <h3 className="text-xl font-bold text-orange-900">{mantencionModal.libro.titulo}</h3>
-              <p className="text-orange-700 font-medium">Ejemplares en taller: <span className="font-black">{mantencionModal.libro.stock_en_reparacion}</span></p>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="cantidadALiberar" className="font-bold text-gray-700 text-lg">
-                ¿Cuántos ejemplares están listos para volver a estantería?
-              </label>
-              <Input
-                id="cantidadALiberar"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max={mantencionModal.libro.stock_en_reparacion}
-                value={mantencionModal.cantidadALiberar}
-                onChange={(e) => setMantencionModal({ ...mantencionModal, cantidadALiberar: parseInt(e.target.value) || 0 })}
-                required
-              />
-              <p className="text-sm text-gray-500">
-                Esta cantidad se restará de 'En Mantención' y se sumará a 'Disponible'.
-              </p>
-            </div>
-
-            <div className="flex gap-4 mt-4">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
-                className="flex-1"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 bg-green-600 hover:bg-green-700 text-white font-bold"
-                disabled={mantencionModal.cantidadALiberar <= 0 || mantencionModal.cantidadALiberar > mantencionModal.libro.stock_en_reparacion}
-              >
-                Confirmar Alta
-              </Button>
-            </div>
-          </form>
-        )}
       </Modal>
 
       {/* Modal de Detalle de Libro */}

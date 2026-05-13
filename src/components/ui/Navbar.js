@@ -38,7 +38,8 @@ export default function Navbar() {
   const links = [
     { href: "/dashboard", label: "Inicio" },
     { href: "/prestamos", label: "Préstamos" },
-    { href: "/inventario", label: "Inventario" },
+    { href: "/inventario", label: "Libros" },
+    { href: "/dashboard/activos", label: "Equipos" },
     { href: "/socios", label: "Socios" },
   ];
 

@@ -107,5 +107,23 @@ export const librosService = {
       throw new Error(error.message || "Error al procesar el alta de mantención");
     }
     return true;
+  },
+
+  /**
+   * Da de baja una cantidad específica de ejemplares de un libro desde el taller.
+   * Llama a la función RPC 'dar_de_baja_libro_daniado'.
+   */
+  async darDeBajaLibro(libroId, cantidad, motivo) {
+    const { error } = await clientSupabase.rpc('dar_de_baja_libro_daniado', {
+      p_libro_id: libroId,
+      p_cantidad_a_eliminar: parseInt(cantidad),
+      p_motivo: motivo
+    });
+
+    if (error) {
+      console.error("Error dando de baja libro:", error);
+      throw new Error(error.message || "Error al procesar la baja del libro.");
+    }
+    return true;
   }
 };
