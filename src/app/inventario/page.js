@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle, BookOpen, Search, Eye, AlertTriangle, CheckCircle2, XCircle, Info, Wrench } from "lucide-react";
+import { PlusCircle, BookOpen, Search, Eye, Pencil, AlertTriangle, CheckCircle2, XCircle, Info, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -20,9 +20,12 @@ export default function InventarioPage() {
   const [librosFiltrados, setLibrosFiltrados] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editModal, setEditModal] = useState({ isOpen: false, libro: null });
+  const [editBaseline, setEditBaseline] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [filtroStock, setFiltroStock] = useState("Todos"); // "Todos", "Stock Crítico", "Agotado"
   const [detalleModal, setDetalleModal] = useState({ isOpen: false, libro: null });
+  const [isEditSaving, setIsEditSaving] = useState(false);
   
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
@@ -32,6 +35,19 @@ export default function InventarioPage() {
     ubicacion: "",
     stock_total: 1 
   });
+
+  const [editFormData, setEditFormData] = useState({
+    id: "",
+    titulo: "",
+    autor: "",
+    isbn: "",
+    ubicacion: "",
+    stock_total: 1,
+    cantidad_prestados: 0,
+    stock_en_reparacion: 0,
+  });
+
+  const normalizeText = (value) => String(value ?? "").trim();
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -116,6 +132,91 @@ export default function InventarioPage() {
       // setLibros((prev) => [...prev, { ...formData, stock_disponible: formData.stock_total, id: Date.now() }]);
     }
   };
+
+  const openEdit = (libro) => {
+    setEditBaseline({
+      id: String(libro?.id ?? ""),
+      titulo: normalizeText(libro?.titulo),
+      autor: normalizeText(libro?.autor),
+      isbn: normalizeText(libro?.isbn),
+      ubicacion: normalizeText(libro?.ubicacion),
+      stock_total: parseInt(libro?.stock_total) || 0,
+    });
+    setEditFormData({
+      id: String(libro?.id ?? ""),
+      titulo: String(libro?.titulo ?? ""),
+      autor: String(libro?.autor ?? ""),
+      isbn: String(libro?.isbn ?? ""),
+      ubicacion: String(libro?.ubicacion ?? ""),
+      stock_total: parseInt(libro?.stock_total) || 0,
+      cantidad_prestados: parseInt(libro?.cantidad_prestados) || 0,
+      stock_en_reparacion: parseInt(libro?.stock_en_reparacion) || 0,
+    });
+    setEditModal({ isOpen: true, libro });
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    const minStock = (parseInt(editFormData.cantidad_prestados) || 0) + (parseInt(editFormData.stock_en_reparacion) || 0);
+    const stockTotal = parseInt(editFormData.stock_total) || 0;
+
+    if (stockTotal < minStock) {
+      toast.error("Stock inválido", {
+        description: `El stock total no puede ser menor que lo ya comprometido (prestados + mantención = ${minStock}).`,
+      });
+      return;
+    }
+
+    const loadingToast = toast.loading("Guardando cambios...");
+    setIsEditSaving(true);
+    try {
+      await librosService.editarLibro({
+        id: editFormData.id,
+        titulo: editFormData.titulo,
+        autor: editFormData.autor,
+        isbn: editFormData.isbn,
+        ubicacion: editFormData.ubicacion,
+        stock_total: stockTotal,
+        cantidad_prestados: editFormData.cantidad_prestados,
+        stock_en_reparacion: editFormData.stock_en_reparacion,
+      });
+
+      toast.success("Libro actualizado.", { id: loadingToast });
+      setEditModal({ isOpen: false, libro: null });
+      setEditBaseline(null);
+      await cargarLibros();
+    } catch (error) {
+      toast.error("No se pudo actualizar el libro.", {
+        id: loadingToast,
+        description: error.message || "Error al guardar cambios.",
+      });
+    } finally {
+      setIsEditSaving(false);
+    }
+  };
+
+  const editMinStock =
+    (parseInt(editFormData.cantidad_prestados) || 0) +
+    (parseInt(editFormData.stock_en_reparacion) || 0);
+  const editStockTotal = parseInt(editFormData.stock_total) || 0;
+  const isEditStockInvalid = editStockTotal < editMinStock;
+  const hasEditChanges = (() => {
+    if (!editBaseline || !editModal.isOpen) return false;
+    return (
+      String(editFormData.id ?? "") !== editBaseline.id ||
+      normalizeText(editFormData.titulo) !== editBaseline.titulo ||
+      normalizeText(editFormData.autor) !== editBaseline.autor ||
+      normalizeText(editFormData.isbn) !== editBaseline.isbn ||
+      normalizeText(editFormData.ubicacion) !== editBaseline.ubicacion ||
+      editStockTotal !== editBaseline.stock_total
+    );
+  })();
+  const isEditSaveDisabled =
+    isEditSaving ||
+    isEditStockInvalid ||
+    !hasEditChanges ||
+    !normalizeText(editFormData.titulo) ||
+    !normalizeText(editFormData.autor);
 
   return (
     <div className="flex flex-col gap-6">
@@ -252,6 +353,13 @@ export default function InventarioPage() {
                   >
                     <Eye size={18} className="mr-2" /> Detalle
                   </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1 min-h-[44px] border-gray-200 text-gray-900 font-bold active:scale-95"
+                    onClick={() => openEdit(libro)}
+                  >
+                    <Pencil size={18} className="mr-2" /> Editar
+                  </Button>
                 </div>
               </div>
             ))
@@ -363,6 +471,17 @@ export default function InventarioPage() {
                             title="Ver detalle"
                           >
                             <Eye size={20} />
+                          </Button>
+                        </div>
+                        <div className="w-10 h-10 flex items-center justify-center">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEdit(libro)}
+                            className="text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-full h-10 w-10 p-0"
+                            title="Editar"
+                          >
+                            <Pencil size={20} />
                           </Button>
                         </div>
                       </div>
@@ -511,6 +630,123 @@ export default function InventarioPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      <Modal
+        isOpen={editModal.isOpen}
+        onClose={() => {
+          setEditModal({ isOpen: false, libro: null });
+          setEditBaseline(null);
+          setIsEditSaving(false);
+        }}
+        title="Editar Libro"
+      >
+        <form onSubmit={handleEditSubmit} className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_titulo" className="font-bold text-gray-700 text-lg">
+              Título del Libro
+            </label>
+            <Input
+              id="edit_titulo"
+              value={editFormData.titulo}
+              onChange={(e) => setEditFormData({ ...editFormData, titulo: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_autor" className="font-bold text-gray-700 text-lg">
+              Autor
+            </label>
+            <Input
+              id="edit_autor"
+              value={editFormData.autor}
+              onChange={(e) => setEditFormData({ ...editFormData, autor: e.target.value })}
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="edit_isbn" className="font-bold text-gray-700 text-lg">
+                ISBN
+              </label>
+              <Input
+                id="edit_isbn"
+                inputMode="numeric"
+                value={editFormData.isbn}
+                onChange={(e) => setEditFormData({ ...editFormData, isbn: e.target.value })}
+                placeholder="Ej. 9788424115005"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="edit_ubicacion" className="font-bold text-gray-700 text-lg">
+                Ubicación
+              </label>
+              <Input
+                id="edit_ubicacion"
+                value={editFormData.ubicacion}
+                onChange={(e) => setEditFormData({ ...editFormData, ubicacion: e.target.value })}
+                placeholder="Ej. Estante A-1"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_stock_total" className="font-bold text-gray-700 text-lg">
+              Cantidad (Stock Total)
+            </label>
+            <Input
+              id="edit_stock_total"
+              type="number"
+              inputMode="numeric"
+              min="0"
+              value={editFormData.stock_total}
+              className={
+                isEditStockInvalid
+                  ? "border-red-500 focus-visible:ring-red-600 focus-visible:border-red-600"
+                  : ""
+              }
+              onChange={(e) =>
+                setEditFormData({
+                  ...editFormData,
+                  stock_total: parseInt(e.target.value) || 0,
+                })
+              }
+              onFocus={(e) => e.target.select()}
+              required
+            />
+            <div className="text-sm text-gray-600">
+              Comprometido: {editFormData.cantidad_prestados} prestados + {editFormData.stock_en_reparacion} en mantención
+            </div>
+            {isEditStockInvalid ? (
+              <div className="text-sm font-semibold text-red-700">
+                Stock total mínimo permitido: {editMinStock}
+              </div>
+            ) : !hasEditChanges ? (
+              <div className="text-sm text-gray-500">No hay cambios para guardar.</div>
+            ) : null}
+          </div>
+
+          <div className="flex gap-4 mt-4">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setEditModal({ isOpen: false, libro: null });
+                setEditBaseline(null);
+                setIsEditSaving(false);
+              }}
+              className="flex-1"
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" className="flex-1" disabled={isEditSaveDisabled}>
+              Guardar Cambios
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

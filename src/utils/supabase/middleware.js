@@ -42,7 +42,7 @@ export const updateSession = async (request) => {
   const { data: { user } } = await supabase.auth.getUser();
 
   // Validar si la ruta requiere autenticación
-  const isAuthRoute = request.nextUrl.pathname.startsWith('/login');
+  const isAuthRoute = request.nextUrl.pathname.startsWith("/login");
   
   if (!user && !isAuthRoute) {
     // Si no hay usuario y no estamos en login, redirigir a login
@@ -68,7 +68,7 @@ export const updateSession = async (request) => {
       .eq('id', user.id)
       .single();
       
-    if (perfil?.rol !== 'admin') {
+    if (!["admin", "bibliotecario"].includes(perfil?.rol)) {
       // Si no es admin, redirigir al Dashboard
       const url = request.nextUrl.clone();
       url.pathname = '/dashboard';

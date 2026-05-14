@@ -125,5 +125,93 @@ export const librosService = {
       throw new Error(error.message || "Error al procesar la baja del libro.");
     }
     return true;
-  }
+  },
+
+  async editarLibro(libro) {
+    const libroId = libro?.id;
+    if (!libroId) {
+      throw new Error("Datos incompletos.");
+    }
+
+    const titulo = String(libro?.titulo ?? "").trim();
+    const autor = String(libro?.autor ?? "").trim();
+    const isbn = String(libro?.isbn ?? "").trim();
+    const ubicacion = String(libro?.ubicacion ?? "").trim();
+    const stockTotal = parseInt(libro?.stock_total);
+    const cantidadPrestados = parseInt(libro?.cantidad_prestados) || 0;
+    const stockEnReparacion = parseInt(libro?.stock_en_reparacion) || 0;
+    const minStock = cantidadPrestados + stockEnReparacion;
+
+    if (!titulo) {
+      throw new Error("El título es obligatorio.");
+    }
+    if (!autor) {
+      throw new Error("El autor es obligatorio.");
+    }
+    if (!Number.isFinite(stockTotal) || stockTotal < 0) {
+      throw new Error("El stock total debe ser un número válido.");
+    }
+    if (stockTotal < minStock) {
+      throw new Error(
+        `El stock total no puede ser menor que lo ya comprometido (prestados + mantención = ${minStock}).`
+      );
+    }
+
+    if (isbn) {
+      const { data: existentes, error: isbnError } = await clientSupabase
+        .from("libros")
+        .select("id")
+        .eq("isbn", isbn)
+        .neq("id", libroId)
+        .limit(1);
+
+      if (isbnError) {
+        throw new Error(isbnError.message);
+      }
+      if (Array.isArray(existentes) && existentes.length > 0) {
+        throw new Error("Ya existe otro libro con ese ISBN.");
+      }
+    }
+
+    const { error: rpcError } = await clientSupabase.rpc("editar_libro", {
+      p_id: libroId,
+      p_isbn: isbn,
+      p_titulo: titulo,
+      p_autor: autor,
+      p_ubicacion: ubicacion,
+      p_stock_total: stockTotal,
+    });
+
+    if (!rpcError) {
+      return true;
+    }
+
+    const rpcMsg = String(rpcError?.message ?? "");
+    const isMissingFunction =
+      rpcMsg.includes("function editar_libro") ||
+      rpcMsg.includes("Could not find the function");
+
+    if (!isMissingFunction) {
+      throw new Error(rpcMsg);
+    }
+
+    const stockDisponible = stockTotal - minStock;
+    const { error: updateError } = await clientSupabase
+      .from("libros")
+      .update({
+        titulo,
+        autor,
+        isbn: isbn || null,
+        ubicacion: ubicacion || null,
+        stock_total: stockTotal,
+        stock_disponible: stockDisponible,
+      })
+      .eq("id", libroId);
+
+    if (updateError) {
+      throw new Error(updateError.message);
+    }
+
+    return true;
+  },
 };

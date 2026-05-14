@@ -85,5 +85,77 @@ export const activosService = {
     }
 
     return true;
-  }
+  },
+
+  async editarActivo(activo) {
+    const activoId = activo?.id;
+    if (!activoId) {
+      throw new Error("Datos incompletos.");
+    }
+
+    const nombre = String(activo?.nombre ?? "").trim();
+    const tipo = String(activo?.tipo ?? "").trim();
+    const numeroSerie = String(activo?.numero_serie ?? "").trim();
+    const descripcion = String(activo?.descripcion ?? "").trim();
+
+    if (!nombre) {
+      throw new Error("El nombre es obligatorio.");
+    }
+    if (!tipo) {
+      throw new Error("El tipo es obligatorio.");
+    }
+
+    if (numeroSerie) {
+      const { data: existentes, error: serieError } = await clientSupabase
+        .from("activos")
+        .select("id")
+        .eq("numero_serie", numeroSerie)
+        .neq("id", activoId)
+        .limit(1);
+
+      if (serieError) {
+        throw new Error(serieError.message);
+      }
+      if (Array.isArray(existentes) && existentes.length > 0) {
+        throw new Error("Ya existe otro activo con ese número de serie.");
+      }
+    }
+
+    const { error: rpcError } = await clientSupabase.rpc("editar_activo", {
+      p_id: activoId,
+      p_nombre: nombre,
+      p_tipo: tipo,
+      p_numero_serie: numeroSerie,
+      p_descripcion: descripcion,
+    });
+
+    if (!rpcError) {
+      return true;
+    }
+
+    const rpcMsg = String(rpcError?.message ?? "");
+    const isMissingFunction =
+      rpcMsg.includes("function editar_activo") ||
+      rpcMsg.includes("Could not find the function");
+
+    if (!isMissingFunction) {
+      throw new Error(rpcMsg);
+    }
+
+    const { error: updateError } = await clientSupabase
+      .from("activos")
+      .update({
+        nombre,
+        tipo,
+        numero_serie: numeroSerie || null,
+        descripcion: descripcion || null,
+      })
+      .eq("id", activoId);
+
+    if (updateError) {
+      throw new Error(updateError.message);
+    }
+
+    return true;
+  },
 };

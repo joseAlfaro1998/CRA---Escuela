@@ -42,6 +42,14 @@ Sigue estos pasos para levantar el entorno de desarrollo local:
     ```bash
     npm install
     ```
+    En Windows (PowerShell), si te aparece el error de `npm.ps1` (scripts deshabilitados), usa:
+    ```powershell
+    npm.cmd install
+    ```
+    Alternativa (habilitar scripts solo para tu usuario):
+    ```powershell
+    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+    ```
 
 3.  **Configurar variables de entorno:**
     Crea un archivo `.env.local` en la raíz del proyecto con las siguientes llaves (solicítalas al Lead Dev):
@@ -86,6 +94,9 @@ Para mantener la integridad del código y facilitar la colaboración, todos los 
 ### 3. Estándares de Código
 
 *   **Entorno:** El proyecto utiliza **Node.js 24 LTS**. Asegúrate de usar la versión correcta.
+    ```bash
+    node -v
+    ```
 *   **Seguridad:** Jamás subas el archivo `.env`. Solicita las credenciales de Supabase directamente al Líder Técnico.
 *   **Validación:** Antes de abrir un PR, es obligatorio verificar que el proyecto compile correctamente:
     ```bash

@@ -14,6 +14,8 @@ export default function BottomNav() {
 
   if (pathname === "/login" || loading || !user) return null;
 
+  const canSeeAdminPanel = role === "admin" || role === "bibliotecario";
+
   const links = [
     { href: "/dashboard", label: "Inicio", icon: Home },
     { href: "/inventario", label: "Libros", icon: BookOpen },
@@ -78,7 +80,7 @@ export default function BottomNav() {
             </div>
             
             <ul className="flex flex-col gap-2">
-              {role === "admin" && (
+              {canSeeAdminPanel && (
                 <li>
                   <Link 
                     href="/admin" 
@@ -90,6 +92,17 @@ export default function BottomNav() {
                 </li>
               )}
               
+              <li>
+                {/* QR DE ACCESO (Estudiantes): abre /qr para generar un QR que redirige al /login. */}
+                <Link
+                  href="/qr"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex items-center gap-4 p-4 min-h-[44px] bg-gray-50 text-gray-900 rounded-xl font-bold active:bg-gray-100 transition-colors"
+                >
+                  Código QR
+                </Link>
+              </li>
+
               <li>
                 <form action={logout} className="w-full">
                   <button

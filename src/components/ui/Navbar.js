@@ -35,12 +35,16 @@ export default function Navbar() {
   // Si no hay usuario logueado, no renderizamos menú
   if (!user) return null;
 
+  const canSeeAdminPanel = role === "admin" || role === "bibliotecario";
+
   const links = [
     { href: "/dashboard", label: "Inicio" },
     { href: "/prestamos", label: "Préstamos" },
     { href: "/inventario", label: "Libros" },
     { href: "/dashboard/activos", label: "Equipos" },
     { href: "/socios", label: "Socios" },
+    // QR DE ACCESO (Estudiantes): abre /qr para generar un QR que redirige al /login.
+    { href: "/qr", label: "QR" },
   ];
 
   return (
@@ -65,8 +69,8 @@ export default function Navbar() {
           );
         })}
         
-        {/* Solo visible para administradores */}
-        {role === "admin" && (
+        {/* Visible para administradores y bibliotecaria/o */}
+        {canSeeAdminPanel && (
           <li>
             <Link 
               href="/admin" 
