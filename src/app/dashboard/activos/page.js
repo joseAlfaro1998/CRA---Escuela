@@ -225,22 +225,27 @@ export default function ActivosPage() {
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         
         {/* Vista Mobile (Cards) */}
-        <div className="md:hidden flex flex-col divide-y divide-gray-100">
+        <div className="md:hidden bg-gray-50 p-3 flex flex-col gap-3">
           {isLoading ? (
-            <div className="p-4"><TableSkeleton rows={5} /></div>
+            <div className="bg-white rounded-xl border border-gray-200 p-4"><TableSkeleton rows={5} /></div>
           ) : activosFiltrados.length === 0 ? (
-            <div className="p-8 text-center text-gray-500">
+            <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">
               No hay equipos registrados con los filtros seleccionados.
             </div>
           ) : (
             activosFiltrados.map((activo) => (
-              <div key={activo.id} className="p-4 flex flex-col gap-3 hover:bg-gray-50 active:bg-gray-100 transition-colors">
-                <div className="flex justify-between items-start">
-                  <div className="flex flex-col">
-                    <span className="font-bold text-gray-900 text-lg leading-tight flex items-center gap-2">
+              <div
+                key={activo.id}
+                className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col gap-4"
+              >
+                <div className="flex justify-between items-start gap-3">
+                  <div className="flex flex-col min-w-0">
+                    <span className="font-bold text-gray-900 text-base leading-snug break-words">
                       {activo.nombre}
                     </span>
-                    <span className="text-sm text-gray-500">Serie: {activo.numero_serie || "N/A"}</span>
+                    <span className="text-sm text-gray-500 break-all">
+                      Serie: {activo.numero_serie || "N/A"}
+                    </span>
                   </div>
                   {(() => {
                     let label = activo.estado;
@@ -259,7 +264,9 @@ export default function ActivosPage() {
                     }
 
                     return (
-                      <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 ${style}`}>
+                      <span
+                        className={`py-1.5 px-2.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 ${style}`}
+                      >
                         <Icon size={12} />
                         {label}
                       </span>
@@ -268,10 +275,10 @@ export default function ActivosPage() {
                 </div>
 
                 {/* Las acciones de mantención se movieron al Dashboard */}
-                <div className="flex gap-2 mt-2">
+                <div className="flex gap-3">
                   <Button
                     variant="outline"
-                    className="flex-1 min-h-[44px] border-gray-200 text-gray-900 font-bold active:scale-95"
+                    className="flex-1 h-12 rounded-xl border-gray-200 text-gray-900 font-bold active:scale-95"
                     onClick={() => openEdit(activo)}
                   >
                     <Pencil size={18} className="mr-2" /> Editar

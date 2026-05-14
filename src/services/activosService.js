@@ -5,6 +5,45 @@ import { createClient } from "@/utils/supabase/client";
 
 const clientSupabase = createClient();
 
+async function safeLogBitacora(payload) {
+  try {
+    const { data } = await clientSupabase.auth.getUser();
+    const actorId = data?.user?.id ?? null;
+
+    const full = {
+      actor_id: actorId,
+      accion: payload.accion ?? null,
+      entidad: payload.entidad ?? null,
+      entidad_id: payload.entidad_id ?? null,
+      motivo: payload.motivo ?? null,
+      detalle: payload.detalle ?? null,
+    };
+
+    const { error: fullError } = await clientSupabase.from("bitacora").insert(full);
+    if (!fullError) return;
+
+    const msg = String(fullError?.message ?? "");
+    const missingMotivo = msg.includes('column "motivo"') || msg.includes("motivo");
+    const missingDetalle = msg.includes('column "detalle"') || msg.includes("detalle");
+
+    if (missingMotivo || missingDetalle) {
+      const accionConMotivo =
+        payload.motivo && String(payload.motivo).trim()
+          ? `${String(payload.accion ?? "")} (Motivo: ${String(payload.motivo).trim()})`
+          : String(payload.accion ?? "");
+
+      await clientSupabase.from("bitacora").insert({
+        actor_id: actorId,
+        accion: accionConMotivo,
+        entidad: payload.entidad ?? null,
+        entidad_id: payload.entidad_id ?? null,
+      });
+    }
+  } catch {
+    return;
+  }
+}
+
 export const activosService = {
   async obtenerActivos(customSupabase) {
     const supabase = customSupabase || clientSupabase;
@@ -30,6 +69,17 @@ export const activosService = {
       console.error("Error agregando activo:", error);
       throw new Error(error.message);
     }
+    const first = Array.isArray(data) ? data[0] : null;
+    await safeLogBitacora({
+      accion: "crear_activo",
+      entidad: "activos",
+      entidad_id: first?.id ?? null,
+      detalle: {
+        nombre: activo?.nombre ?? null,
+        tipo: activo?.tipo ?? null,
+        numero_serie: activo?.numero_serie ?? null,
+      },
+    });
     return data;
   },
 
@@ -67,6 +117,12 @@ export const activosService = {
       throw new Error(error.message || "Error al finalizar la mantención del equipo.");
     }
 
+    await safeLogBitacora({
+      accion: "finalizar_mantencion_activo",
+      entidad: "activos",
+      entidad_id: activoId,
+    });
+
     return true;
   },
 
@@ -83,6 +139,13 @@ export const activosService = {
       console.error("Error en RPC dar_de_baja_activo:", error);
       throw new Error(error.message || "Error al dar de baja el equipo.");
     }
+
+    await safeLogBitacora({
+      accion: "baja_activo",
+      entidad: "activos",
+      entidad_id: activoId,
+      motivo,
+    });
 
     return true;
   },
@@ -130,6 +193,16 @@ export const activosService = {
     });
 
     if (!rpcError) {
+      await safeLogBitacora({
+        accion: "editar_activo",
+        entidad: "activos",
+        entidad_id: activoId,
+        detalle: {
+          nombre,
+          tipo,
+          numero_serie: numeroSerie || null,
+        },
+      });
       return true;
     }
 
@@ -155,6 +228,17 @@ export const activosService = {
     if (updateError) {
       throw new Error(updateError.message);
     }
+
+    await safeLogBitacora({
+      accion: "editar_activo",
+      entidad: "activos",
+      entidad_id: activoId,
+      detalle: {
+        nombre,
+        tipo,
+        numero_serie: numeroSerie || null,
+      },
+    });
 
     return true;
   },

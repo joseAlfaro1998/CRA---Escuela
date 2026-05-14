@@ -23,10 +23,30 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [currentUserId, setCurrentUserId] = useState("");
   const [draftNames, setDraftNames] = useState({});
+  const [draftRoles, setDraftRoles] = useState({});
   const [isPending, startTransition] = useTransition();
 
   const { role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
+
+  const cargarBitacora = async () => {
+    try {
+      const { data: bitacoraData, error: bitacoraError } = await supabase
+        .from("bitacora")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50);
+
+      if (bitacoraError) {
+        setBitacora([]);
+        return;
+      }
+
+      setBitacora(bitacoraData || []);
+    } catch {
+      setBitacora([]);
+    }
+  };
 
   const cargar = async () => {
     setLoading(true);
@@ -50,22 +70,7 @@ export default function AdminPage() {
       setLoading(false);
     }
 
-    try {
-      const { data: bitacoraData, error: bitacoraError } = await supabase
-        .from("bitacora")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(50);
-
-      if (bitacoraError) {
-        setBitacora([]);
-        return;
-      }
-
-      setBitacora(bitacoraData || []);
-    } catch {
-      setBitacora([]);
-    }
+    await cargarBitacora();
   };
 
   useEffect(() => {
@@ -78,6 +83,15 @@ export default function AdminPage() {
 
   const canEditUsernames = actorRol === "admin" || actorRol === "bibliotecario";
   const canEditRoles = actorRol === "admin";
+
+  const perfilesById = useMemo(() => {
+    const map = new Map();
+    (perfiles || []).forEach((p) => {
+      const id = String(p?.id ?? "");
+      if (id) map.set(id, p);
+    });
+    return map;
+  }, [perfiles]);
 
   const perfilesFiltrados = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -98,6 +112,10 @@ export default function AdminPage() {
   }, [perfiles, search]);
 
   const handleRoleChange = (userId, rol) => {
+    setDraftRoles((prev) => ({ ...prev, [userId]: rol }));
+  };
+
+  const handleRoleSave = (userId, rol) => {
     const fd = new FormData();
     fd.set("userId", userId);
     fd.set("rol", rol);
@@ -114,6 +132,12 @@ export default function AdminPage() {
       }
 
       toast.success("Rol actualizado.", { id: loadingToast });
+      setDraftRoles((prev) => {
+        if (!prev || typeof prev !== "object") return {};
+        const next = { ...prev };
+        delete next[userId];
+        return next;
+      });
       await cargar();
     });
   };
@@ -163,6 +187,7 @@ export default function AdminPage() {
         delete next[userId];
         return next;
       });
+      await cargarBitacora();
     });
   };
 
@@ -265,22 +290,37 @@ export default function AdminPage() {
                             ) : null}
                           </td>
                           <td className="py-3 pr-4">
-                            <select
-                              className="h-10 rounded-md border border-gray-300 bg-white px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              value={rol}
-                              onChange={(e) => handleRoleChange(userId, e.target.value)}
-                              disabled={isPending || !canEditRoles}
-                              aria-label={`Cambiar rol para ${email || userId}`}
-                            >
-                              <option value="" disabled>
-                                Seleccionar...
-                              </option>
-                              {ROLE_OPTIONS.map((opt) => (
-                                <option key={opt.value} value={opt.value}>
-                                  {opt.label}
+                            <div className="flex items-center gap-2 min-w-[220px]">
+                              <select
+                                className="h-10 rounded-md border border-gray-300 bg-white px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                value={String(draftRoles?.[userId] ?? rol)}
+                                onChange={(e) => handleRoleChange(userId, e.target.value)}
+                                disabled={isPending || !canEditRoles}
+                                aria-label={`Cambiar rol para ${email || userId}`}
+                              >
+                                <option value="" disabled>
+                                  Seleccionar...
                                 </option>
-                              ))}
-                            </select>
+                                {ROLE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
+                                disabled={
+                                  isPending ||
+                                  !canEditRoles ||
+                                  !String(draftRoles?.[userId] ?? "").trim() ||
+                                  String(draftRoles?.[userId]) === rol
+                                }
+                              >
+                                Aplicar
+                              </Button>
+                            </div>
                           </td>
                           <td className="py-3 pr-4">
                             <span
@@ -345,24 +385,47 @@ export default function AdminPage() {
                       <th className="py-3 pr-4">Actor</th>
                       <th className="py-3 pr-4">Acción</th>
                       <th className="py-3 pr-4">Entidad</th>
+                      <th className="py-3 pr-4">Motivo / Detalle</th>
                     </tr>
                   </thead>
                   <tbody>
                     {bitacora.map((b) => {
                       const id = String(b?.id ?? `${b?.created_at}-${b?.accion ?? ""}`);
                       const fecha = b?.created_at ? new Date(b.created_at).toLocaleString() : "—";
-                      const actor = String(b?.actor_id ?? "—");
+                      const actorId = b?.actor_id ? String(b.actor_id) : "";
+                      const actorPerfil = actorId ? perfilesById.get(actorId) : null;
+                      const actorNombre = actorPerfil?.nombre_usuario
+                        ? String(actorPerfil.nombre_usuario)
+                        : actorPerfil?.email
+                          ? String(actorPerfil.email)
+                          : "";
                       const accion = String(b?.accion ?? "—");
                       const entidad = String(b?.entidad ?? "—");
                       const entidadId = b?.entidad_id ? String(b.entidad_id) : "";
+                      const motivo = b?.motivo ? String(b.motivo) : "";
+                      const detalle =
+                        b?.detalle && typeof b.detalle === "object"
+                          ? JSON.stringify(b.detalle)
+                          : b?.detalle
+                            ? String(b.detalle)
+                            : "";
                       return (
                         <tr key={id} className="border-b border-gray-100">
                           <td className="py-3 pr-4 whitespace-nowrap">{fecha}</td>
-                          <td className="py-3 pr-4 break-all">{actor}</td>
+                          <td className="py-3 pr-4">
+                            {actorNombre ? (
+                              <div className="font-semibold text-gray-900">{actorNombre}</div>
+                            ) : null}
+                            <div className="text-gray-600 break-all">{actorId || "—"}</div>
+                          </td>
                           <td className="py-3 pr-4">{accion}</td>
                           <td className="py-3 pr-4">
                             <div className="font-semibold text-gray-900">{entidad}</div>
                             {entidadId ? <div className="text-gray-500 break-all">{entidadId}</div> : null}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {motivo ? <div className="text-gray-900">{motivo}</div> : <div className="text-gray-400">—</div>}
+                            {detalle ? <div className="text-gray-500 break-all mt-1">{detalle}</div> : null}
                           </td>
                         </tr>
                       );

@@ -6,6 +6,45 @@ import { createClient } from "@/utils/supabase/client";
 
 const clientSupabase = createClient();
 
+async function safeLogBitacora(payload) {
+  try {
+    const { data } = await clientSupabase.auth.getUser();
+    const actorId = data?.user?.id ?? null;
+
+    const full = {
+      actor_id: actorId,
+      accion: payload.accion ?? null,
+      entidad: payload.entidad ?? null,
+      entidad_id: payload.entidad_id ?? null,
+      motivo: payload.motivo ?? null,
+      detalle: payload.detalle ?? null,
+    };
+
+    const { error: fullError } = await clientSupabase.from("bitacora").insert(full);
+    if (!fullError) return;
+
+    const msg = String(fullError?.message ?? "");
+    const missingMotivo = msg.includes('column "motivo"') || msg.includes("motivo");
+    const missingDetalle = msg.includes('column "detalle"') || msg.includes("detalle");
+
+    if (missingMotivo || missingDetalle) {
+      const accionConMotivo =
+        payload.motivo && String(payload.motivo).trim()
+          ? `${String(payload.accion ?? "")} (Motivo: ${String(payload.motivo).trim()})`
+          : String(payload.accion ?? "");
+
+      await clientSupabase.from("bitacora").insert({
+        actor_id: actorId,
+        accion: accionConMotivo,
+        entidad: payload.entidad ?? null,
+        entidad_id: payload.entidad_id ?? null,
+      });
+    }
+  } catch {
+    return;
+  }
+}
+
 export const librosService = {
   /**
    * Obtiene la sesión actual de forma asíncrona.
@@ -48,6 +87,16 @@ export const librosService = {
       console.error("Error agregando libro:", error);
       throw new Error(error.message);
     }
+    await safeLogBitacora({
+      accion: "crear_libro",
+      entidad: "libros",
+      entidad_id: null,
+      detalle: {
+        isbn: libro?.isbn ?? null,
+        titulo: libro?.titulo ?? null,
+        autor: libro?.autor ?? null,
+      },
+    });
     return true;
   },
 
@@ -124,6 +173,13 @@ export const librosService = {
       console.error("Error dando de baja libro:", error);
       throw new Error(error.message || "Error al procesar la baja del libro.");
     }
+    await safeLogBitacora({
+      accion: "baja_libro",
+      entidad: "libros",
+      entidad_id: libroId,
+      motivo,
+      detalle: { cantidad: parseInt(cantidad) },
+    });
     return true;
   },
 
@@ -183,6 +239,18 @@ export const librosService = {
     });
 
     if (!rpcError) {
+      await safeLogBitacora({
+        accion: "editar_libro",
+        entidad: "libros",
+        entidad_id: libroId,
+        detalle: {
+          titulo,
+          autor,
+          isbn: isbn || null,
+          ubicacion: ubicacion || null,
+          stock_total: stockTotal,
+        },
+      });
       return true;
     }
 
@@ -211,6 +279,19 @@ export const librosService = {
     if (updateError) {
       throw new Error(updateError.message);
     }
+
+    await safeLogBitacora({
+      accion: "editar_libro",
+      entidad: "libros",
+      entidad_id: libroId,
+      detalle: {
+        titulo,
+        autor,
+        isbn: isbn || null,
+        ubicacion: ubicacion || null,
+        stock_total: stockTotal,
+      },
+    });
 
     return true;
   },
