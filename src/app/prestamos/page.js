@@ -7,12 +7,14 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { TableSkeleton } from "@/components/ui/TableSkeleton";
+import { SelectorHibrido } from "@/components/ui/SelectorHibrido";
 import { useAuth } from "@/context/AuthContext";
 import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
 import { sociosService } from "@/services/sociosService";
 import { normalizeString, formatRut } from "@/utils/helpers";
+import { devolverPrestamoAction, devolverActivoAction } from "./actions";
 
 // INTENCIÓN: Vista de Préstamos para realizar transacciones y ver libros prestados.
 // POR QUÉ: Es el corazón del sistema. Priorizamos feedback visual claro al tener éxito 
@@ -243,7 +245,7 @@ export default function PrestamosPage() {
     try {
       if (devolucionModal.esEquipo) {
         const estadoFinal = devolucionModal.presentaDanos ? "En Mantención" : "Disponible";
-        await prestamosService.devolverActivo(
+        await devolverActivoAction(
           devolucionModal.prestamoId,
           devolucionModal.activoId,
           estadoFinal
@@ -256,7 +258,7 @@ export default function PrestamosPage() {
             : "El equipo está disponible nuevamente.",
         });
       } else {
-        await prestamosService.devolverPrestamo(
+        await devolverPrestamoAction(
           devolucionModal.prestamoId, 
           devolucionModal.libroId, 
           devolucionModal.observaciones,
@@ -1045,14 +1047,31 @@ export default function PrestamosPage() {
             <label htmlFor="observaciones" className="font-bold text-gray-700 text-lg">
               Observaciones {devolucionModal.presentaDanos ? <span className="text-red-500">(Obligatorio)</span> : '(Opcional)'}
             </label>
-            <Input
-              id="observaciones"
-              type="text"
-              placeholder={devolucionModal.presentaDanos ? "Describa detalladamente el daño o motivo de mantención..." : "Ej: Libro devuelto en buen estado, hojas dobladas, etc."}
-              value={devolucionModal.observaciones}
-              onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
-              required={devolucionModal.presentaDanos}
-            />
+            {devolucionModal.presentaDanos ? (
+              <SelectorHibrido
+                id="observaciones"
+                name="observaciones"
+                options={[
+                  "Libro con desgaste leve",
+                  "Portada/Lomo dañado",
+                  "Hojas sueltas o rayadas",
+                  "Libro mojado/manchado"
+                ]}
+                defaultValue={devolucionModal.observaciones}
+                onChange={(val) => setDevolucionModal({ ...devolucionModal, observaciones: val })}
+                required={true}
+                placeholder="Seleccione el tipo de daño..."
+              />
+            ) : (
+              <Input
+                id="observaciones"
+                type="text"
+                placeholder="Ej: Libro devuelto en buen estado, hojas dobladas, etc."
+                value={devolucionModal.observaciones}
+                onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
+                required={false}
+              />
+            )}
             <p className="text-sm text-gray-500">
               {devolucionModal.presentaDanos 
                 ? "El detalle del daño es crucial para el seguimiento de mantención."

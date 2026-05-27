@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle, BookOpen, Search, Eye, Pencil, AlertTriangle, CheckCircle2, XCircle, Info, Wrench } from "lucide-react";
+import { PlusCircle, BookOpen, Search, Eye, Pencil, AlertTriangle, CheckCircle2, XCircle, Info, Wrench, Camera } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { TableSkeleton } from "@/components/ui/TableSkeleton";
+import { SelectorHibrido } from "@/components/ui/SelectorHibrido";
+import { ScannerCamara } from "@/components/inventario/ScannerCamara";
 import { useAuth } from "@/context/AuthContext";
 import { librosService } from "@/services/librosService";
 import { normalizeString } from "@/utils/helpers";
+import { agregarLibroAction, buscarLibroPorIsbnAction } from "./actions";
 
 // INTENCIÓN: Vista principal de Inventario para consultar y agregar libros.
 // POR QUÉ: Se implementa en el lado del cliente (use client) porque requiere 
@@ -26,6 +29,7 @@ export default function InventarioPage() {
   const [filtroStock, setFiltroStock] = useState("Todos"); // "Todos", "Stock Crítico", "Agotado"
   const [detalleModal, setDetalleModal] = useState({ isOpen: false, libro: null });
   const [isEditSaving, setIsEditSaving] = useState(false);
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
   
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
@@ -115,8 +119,8 @@ export default function InventarioPage() {
         stock_disponible: formData.stock_total
       };
       
-      // Intentamos guardarlo en BD. Si falla, asumimos mock para demostración.
-      await librosService.agregarLibro(nuevoLibro);
+      // Llamada a Server Action en lugar del servicio cliente
+      await agregarLibroAction(nuevoLibro);
       toast.success("¡Libro agregado correctamente!", {
         id: loadingToast,
       });
@@ -128,8 +132,6 @@ export default function InventarioPage() {
         id: loadingToast,
         description: error.message || "No se pudo conectar con la base de datos.",
       });
-      // Fallback local si falla BD (opcional, podrías solo mostrar error)
-      // setLibros((prev) => [...prev, { ...formData, stock_disponible: formData.stock_total, id: Date.now() }]);
     }
   };
 
@@ -153,6 +155,51 @@ export default function InventarioPage() {
       stock_en_reparacion: parseInt(libro?.stock_en_reparacion) || 0,
     });
     setEditModal({ isOpen: true, libro });
+  };
+
+  const procesarIsbn = async (isbnVal) => {
+    if (!isbnVal) return;
+    const loadingToast = toast.loading("Buscando información del libro...");
+    try {
+      const resultado = await buscarLibroPorIsbnAction(isbnVal);
+      if (resultado.exito) {
+        toast.success("¡Libro encontrado!", { id: loadingToast });
+        setFormData((prev) => ({
+          ...prev,
+          titulo: resultado.titulo || prev.titulo,
+          autor: resultado.autor || prev.autor,
+          isbn: isbnVal
+        }));
+        
+        // Mover foco al campo Ubicación
+        setTimeout(() => {
+          const ubicacionSelect = document.getElementById("ubicacion-select");
+          if (ubicacionSelect) {
+            ubicacionSelect.focus();
+          }
+        }, 100);
+      } else {
+        toast.error("No encontrado", {
+          id: loadingToast,
+          description: resultado.mensaje || "Ingrese los datos manualmente."
+        });
+      }
+    } catch (err) {
+      toast.error("Error de búsqueda", { id: loadingToast, description: "Hubo un error al conectar con la base de datos externa." });
+    }
+  };
+
+  const handleScan = async (isbn) => {
+    setIsScannerOpen(false);
+    setFormData((prev) => ({ ...prev, isbn }));
+    await procesarIsbn(isbn);
+  };
+
+  const handleIsbnKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      procesarIsbn(e.target.value);
+    }
   };
 
   const handleEditSubmit = async (e) => {
@@ -529,27 +576,45 @@ export default function InventarioPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="flex flex-col gap-2">
-              <label htmlFor="isbn" className="font-bold text-gray-700 text-lg">
-                ISBN
+              <label htmlFor="isbn" className="font-bold text-gray-700 text-lg flex items-center justify-between">
+                <span>ISBN</span>
+                <Button 
+                  type="button" 
+                  variant="ghost" 
+                  size="sm" 
+                  className="h-8 px-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                  onClick={() => setIsScannerOpen(true)}
+                  aria-label="Abrir cámara para escanear ISBN"
+                >
+                  <Camera size={18} className="mr-1" aria-hidden="true" />
+                  Escanear
+                </Button>
               </label>
               <Input 
                 id="isbn"
                 inputMode="numeric"
                 value={formData.isbn}
                 onChange={(e) => setFormData({ ...formData, isbn: e.target.value })}
+                onKeyDown={handleIsbnKeyDown}
                 placeholder="Ej. 9788424115005"
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="ubicacion" className="font-bold text-gray-700 text-lg">
-                Ubicación
-              </label>
-              <Input 
+              <SelectorHibrido
                 id="ubicacion"
-                value={formData.ubicacion}
-                onChange={(e) => setFormData({ ...formData, ubicacion: e.target.value })}
-                placeholder="Ej. Estante A-1"
+                name="ubicacion"
+                label="Ubicación"
+                options={[
+                  "Sector Infantil",
+                  "Estante Literatura General A",
+                  "Estante Ciencias B",
+                  "Mueble Enciclopedias",
+                  "Bodega CRA"
+                ]}
+                defaultValue={formData.ubicacion}
+                onChange={(val) => setFormData({ ...formData, ubicacion: val })}
+                placeholder="Seleccione la ubicación..."
               />
             </div>
           </div>
@@ -681,14 +746,20 @@ export default function InventarioPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="edit_ubicacion" className="font-bold text-gray-700 text-lg">
-                Ubicación
-              </label>
-              <Input
+              <SelectorHibrido
                 id="edit_ubicacion"
-                value={editFormData.ubicacion}
-                onChange={(e) => setEditFormData({ ...editFormData, ubicacion: e.target.value })}
-                placeholder="Ej. Estante A-1"
+                name="edit_ubicacion"
+                label="Ubicación"
+                options={[
+                  "Sector Infantil",
+                  "Estante Literatura General A",
+                  "Estante Ciencias B",
+                  "Mueble Enciclopedias",
+                  "Bodega CRA"
+                ]}
+                defaultValue={editFormData.ubicacion}
+                onChange={(val) => setEditFormData({ ...editFormData, ubicacion: val })}
+                placeholder="Seleccione la ubicación..."
               />
             </div>
           </div>
@@ -748,6 +819,11 @@ export default function InventarioPage() {
           </div>
         </form>
       </Modal>
+      <ScannerCamara
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onScan={handleScan}
+      />
     </div>
   );
 }

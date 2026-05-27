@@ -9,12 +9,14 @@ import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { SelectorHibrido } from "@/components/ui/SelectorHibrido";
 import { InstallPWA } from "@/components/ui/InstallPWA";
 import { toast } from "sonner";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
 import { sociosService } from "@/services/sociosService";
 import { useRouter } from "next/navigation";
+import { darDeBajaLibroAction } from "./actions";
 
 export function DashboardClientWrapper({ 
   resumenInventario, 
@@ -113,7 +115,7 @@ export function DashboardClientWrapper({
 
     const loadingToast = toast.loading("Procesando baja del libro...");
     try {
-      await librosService.darDeBajaLibro(
+      await darDeBajaLibroAction(
         bajaLibroModal.libro.id,
         bajaLibroModal.cantidad,
         bajaLibroModal.motivo
@@ -128,8 +130,6 @@ export function DashboardClientWrapper({
       setBajaLibroModal({ isOpen: false, libro: null, cantidad: 1, motivo: "" });
       setShowTallerList(false);
       
-      // Refresco de datos del servidor para actualizar KPIs del dashboard
-      router.refresh();
     } catch (error) {
       toast.error("Error al procesar baja", {
         id: loadingToast,
@@ -615,15 +615,19 @@ export function DashboardClientWrapper({
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="motivoBajaLibro" className="font-bold text-gray-700 text-lg">
-                  Motivo de la baja
-                </label>
-                <Input
+                <SelectorHibrido
                   id="motivoBajaLibro"
-                  value={bajaLibroModal.motivo}
-                  onChange={(e) => setBajaLibroModal({ ...bajaLibroModal, motivo: e.target.value })}
+                  name="motivoBajaLibro"
+                  label="Motivo de la baja"
+                  options={[
+                    "Daño irreversible (Humedad/Rotura)",
+                    "Pérdida / No devuelto",
+                    "Desactualización pedagógica"
+                  ]}
+                  defaultValue={bajaLibroModal.motivo}
+                  onChange={(val) => setBajaLibroModal({ ...bajaLibroModal, motivo: val })}
                   required
-                  placeholder="Ej. Daño irreparable, extravío, descarte..."
+                  placeholder="Seleccione el motivo"
                 />
               </div>
             </div>
