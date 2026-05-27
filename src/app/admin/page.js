@@ -31,6 +31,7 @@ export default function AdminPage() {
   const { role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
 
+  // Carga la bitácora (últimos movimientos) para mostrarlos en la pestaña "Bitácora".
   const cargarBitacora = async () => {
     try {
       const { data: bitacoraData, error: bitacoraError } = await supabase
@@ -50,6 +51,8 @@ export default function AdminPage() {
     }
   };
 
+  // Carga la lista de usuarios para la pestaña "Usuarios".
+  // Nota: se usa una acción de servidor para traer emails desde Auth y mezclar rol/estado desde "perfiles".
   const cargar = async () => {
     setLoading(true);
     try {
@@ -78,6 +81,7 @@ export default function AdminPage() {
     })();
   }, []);
 
+  // Solo Admin puede cambiar roles y crear usuarios.
   const canEditRoles = actorRol === "admin";
 
   const perfilesById = useMemo(() => {
@@ -138,6 +142,9 @@ export default function AdminPage() {
 
   const canCreateUsers = actorRol === "admin";
 
+  // Envía a servidor el email/contraseña/rol y crea:
+  // 1) el usuario en Supabase Auth
+  // 2) el perfil en la tabla "perfiles"
   const handleCreateUser = () => {
     const fd = new FormData();
     fd.set("email", newUserEmail);
@@ -161,6 +168,93 @@ export default function AdminPage() {
       setNewUserRole("estudiante");
       await cargar();
     });
+  };
+
+  // Helpers de UI para mantener la bitácora clara (evitamos textos largos/JSON crudo).
+  const truncate = (value, max = 140) => {
+    const s = String(value ?? "").trim();
+    if (!s) return "";
+    if (s.length <= max) return s;
+    return `${s.slice(0, max - 1)}…`;
+  };
+
+  const labelRol = (rol) => {
+    const r = String(rol ?? "").trim();
+    if (r === "admin") return "Admin";
+    if (r === "bibliotecario") return "Bibliotecaria/o";
+    if (r === "profesor") return "Profesor/a";
+    if (r === "estudiante") return "Estudiante";
+    return r || "—";
+  };
+
+  const formatBitacoraDetalle = (accion, detalle) => {
+    const act = String(accion ?? "").trim();
+    let obj = null;
+
+    if (detalle && typeof detalle === "object") {
+      obj = detalle;
+    } else if (typeof detalle === "string") {
+      const raw = detalle.trim();
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") obj = parsed;
+        } catch {
+          return truncate(raw, 180);
+        }
+      }
+    }
+
+    if (!obj) return "";
+
+    if (act === "cambio_rol") {
+      const de = obj?.de ?? null;
+      const a = obj?.a ?? null;
+      if (de || a) return `Rol: ${labelRol(de)} → ${labelRol(a)}`;
+    }
+
+    if (act === "crear_usuario") {
+      const email = obj?.email ? String(obj.email) : "";
+      const rol = obj?.rol ? String(obj.rol) : "";
+      if (email && rol) return `${email} (${labelRol(rol)})`;
+      if (email) return email;
+    }
+
+    if (act === "crear_activo" || act === "editar_activo") {
+      const tipo = obj?.tipo ? String(obj.tipo) : "";
+      const nombre = obj?.nombre ? String(obj.nombre) : "";
+      const serie = obj?.numero_serie ? String(obj.numero_serie) : "";
+      const parts = [];
+      if (nombre) parts.push(truncate(nombre, 80));
+      if (tipo) parts.push(truncate(tipo, 40));
+      if (serie) parts.push(`Serie: ${truncate(serie, 40)}`);
+      return parts.join(" · ");
+    }
+
+    const keyLabels = {
+      titulo: "Título",
+      autor: "Autor",
+      isbn: "ISBN",
+      ubicacion: "Ubicación",
+      nombre: "Nombre",
+      tipo: "Tipo",
+      numero_serie: "N° serie",
+      de: "De",
+      a: "A",
+      email: "Email",
+      rol: "Rol",
+    };
+
+    const entries = Object.entries(obj)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
+      .slice(0, 4)
+      .map(([k, v]) => {
+        const label = keyLabels[k] || k;
+        const value = k === "rol" ? labelRol(v) : truncate(v, 80);
+        return `${label}: ${value}`;
+      });
+
+    return truncate(entries.join(" · "), 180);
   };
 
   return (
@@ -391,14 +485,9 @@ export default function AdminPage() {
                       const actorNombre = actorPerfil?.email ? String(actorPerfil.email) : "";
                       const accion = String(b?.accion ?? "—");
                       const entidad = String(b?.entidad ?? "—");
-                      const entidadId = b?.entidad_id ? String(b.entidad_id) : "";
-                      const motivo = b?.motivo ? String(b.motivo) : "";
-                      const detalle =
-                        b?.detalle && typeof b.detalle === "object"
-                          ? JSON.stringify(b.detalle)
-                          : b?.detalle
-                            ? String(b.detalle)
-                            : "";
+                      const motivo = b?.motivo ? String(b.motivo).trim() : "";
+                      const detalleRaw = b?.detalle ?? null;
+                      const detalleTexto = formatBitacoraDetalle(accion, detalleRaw);
                       return (
                         <tr key={id} className="border-b border-gray-100">
                           <td className="py-3 pr-4 whitespace-nowrap">{fecha}</td>
@@ -410,8 +499,16 @@ export default function AdminPage() {
                             <div className="font-semibold text-gray-900">{entidad}</div>
                           </td>
                           <td className="py-3 pr-4">
-                            {motivo ? <div className="text-gray-900">{motivo}</div> : <div className="text-gray-400">—</div>}
-                            {detalle ? <div className="text-gray-500 break-all mt-1">{detalle}</div> : null}
+                            {motivo ? (
+                              <div className="text-gray-900">{truncate(motivo, 160)}</div>
+                            ) : detalleTexto ? (
+                              <div className="text-gray-900">{detalleTexto}</div>
+                            ) : (
+                              <div className="text-gray-400">—</div>
+                            )}
+                            {motivo && detalleTexto ? (
+                              <div className="text-gray-500 mt-1">{detalleTexto}</div>
+                            ) : null}
                           </td>
                         </tr>
                       );

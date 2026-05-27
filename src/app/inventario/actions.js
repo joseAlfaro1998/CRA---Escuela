@@ -43,38 +43,122 @@ export async function agregarLibroAction(libro) {
 
 export async function buscarLibroPorIsbnAction(isbn) {
   try {
-    const apiUrl = process.env.OPEN_LIBRARY_API_URL;
+    const apiUrlRaw = process.env.OPEN_LIBRARY_API_URL;
+    const apiUrl = String(apiUrlRaw ?? "").replace(/^"+|"+$/g, "");
     if (!apiUrl) throw new Error("API URL no configurada");
 
-    // Formato de Open Library: https://openlibrary.org/api/books?bibkeys=ISBN:X&format=json&jscmd=data
-    const response = await fetch(`${apiUrl}?bibkeys=ISBN:${isbn}&format=json&jscmd=data`);
-    if (!response.ok) {
-      throw new Error("Error al consultar la API externa");
+    const clean = String(isbn ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
+    if (!clean) {
+      return { exito: false, mensaje: "ISBN inválido." };
     }
 
-    const data = await response.json();
-    const key = `ISBN:${isbn}`;
+    let hadServiceIssue = false;
 
-    if (data && data[key]) {
+    const fetchWithTimeout = async (url, timeoutMs) => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, {
+          signal: controller.signal,
+          headers: {
+            accept: "application/json",
+            "user-agent": "CRA-Escuela/1.0 (ISBN lookup)",
+          },
+        });
+      } finally {
+        clearTimeout(timer);
+      }
+    };
+
+    const timeoutMs = parseInt(process.env.BOOK_LOOKUP_TIMEOUT_MS || "12000", 10);
+
+    const safeFetchJson = async (url) => {
+      try {
+        const res = await fetchWithTimeout(url, timeoutMs);
+        if (!res.ok) {
+          if (res.status >= 500 || res.status === 429) hadServiceIssue = true;
+          return null;
+        }
+        return await res.json();
+      } catch (e) {
+        hadServiceIssue = true;
+        return null;
+      }
+    };
+
+    const queryOpenLibrary = async (isbnValue) => {
+      const data = await safeFetchJson(`${apiUrl}?bibkeys=ISBN:${isbnValue}&format=json&jscmd=data`);
+      const key = `ISBN:${isbnValue}`;
+      if (!data || !data[key]) return null;
       const bookData = data[key];
       const titulo = bookData.title || "";
-      const autores = bookData.authors ? bookData.authors.map(a => a.name).join(", ") : "";
+      const autores = bookData.authors ? bookData.authors.map((a) => a.name).join(", ") : "";
+      if (!titulo && !autores) return null;
+      return { titulo, autor: autores, fuente: "open_library" };
+    };
 
-      return {
-        exito: true,
-        titulo,
-        autor: autores
-      };
-    } else {
+    const computeIsbn10 = (isbn13) => {
+      const v = String(isbn13 ?? "").replace(/[^0-9]/g, "");
+      if (v.length !== 13) return "";
+      if (!v.startsWith("978")) return "";
+      const core9 = v.slice(3, 12);
+      let sum = 0;
+      for (let i = 0; i < 9; i += 1) sum += (10 - i) * parseInt(core9[i], 10);
+      const mod = sum % 11;
+      const check = (11 - mod) % 11;
+      const dv = check === 10 ? "X" : String(check);
+      return `${core9}${dv}`;
+    };
+
+    const tryIsbns = [];
+    tryIsbns.push(clean);
+    if (clean.length === 12) tryIsbns.push(`0${clean}`);
+    if (clean.length >= 13 && (clean.startsWith("978") || clean.startsWith("979"))) tryIsbns.push(clean.slice(0, 13));
+    const as13 = tryIsbns.find((v) => v.length === 13) || "";
+    const isbn10 = computeIsbn10(as13);
+    if (isbn10) tryIsbns.push(isbn10);
+
+    const unique = Array.from(new Set(tryIsbns.filter(Boolean)));
+
+    for (const candidate of unique) {
+      const ol = await queryOpenLibrary(candidate);
+      if (ol) return { exito: true, ...ol };
+    }
+
+    const queryGoogleBooks = async (isbnValue) => {
+      const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbnValue)}`;
+      const data = await safeFetchJson(url);
+      const item = data?.items?.[0]?.volumeInfo;
+      if (!item) return null;
+      const titulo = item.title || "";
+      const autores = Array.isArray(item.authors) ? item.authors.join(", ") : "";
+      if (!titulo && !autores) return null;
+      return { titulo, autor: autores, fuente: "google_books" };
+    };
+
+    for (const candidate of unique) {
+      const gb = await queryGoogleBooks(candidate);
+      if (gb) return { exito: true, ...gb };
+    }
+
+    if (hadServiceIssue) {
       return {
         exito: false,
-        mensaje: "Libro no encontrado en la base de datos externa"
+        motivo: "service_issue",
+        mensaje: "No se pudo conectar con el servicio de búsqueda (o está temporalmente limitado). Intente nuevamente o ingrese los datos manualmente.",
       };
     }
+
+    return {
+      exito: false,
+      motivo: "not_found",
+      mensaje: "No existe en Open Library / búsqueda automática. Ingrese el título y autor manualmente.",
+    };
   } catch (error) {
     console.error("Error buscando ISBN:", error);
     return {
       exito: false,
+      motivo: "service_issue",
       mensaje: "Error de conexión con el servicio de búsqueda"
     };
   }

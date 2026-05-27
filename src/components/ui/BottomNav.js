@@ -14,7 +14,8 @@ export default function BottomNav() {
 
   if (pathname === "/login" || loading || !user) return null;
 
-  const canSeeAdminPanel = role === "admin" || role === "bibliotecario";
+  // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
+  const canSeeAdminPanel = role === "admin";
 
   const links = [
     { href: "/dashboard", label: "Inicio", icon: Home },

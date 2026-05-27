@@ -7,11 +7,16 @@ import { Button } from "@/components/ui/Button";
 
 export function ScannerCamara({ isOpen, onClose, onScan }) {
   const videoRef = useRef(null);
-  const canvasRef = useRef(null);
   const [error, setError] = useState("");
+  const [isDetecting, setIsDetecting] = useState(false);
+  const [scannerMode, setScannerMode] = useState("");
   const [isSecure, setIsSecure] = useState(true);
   const streamRef = useRef(null);
   const animationFrameRef = useRef(null);
+  const barcodeDetectorRef = useRef(null);
+  const zxingReaderRef = useRef(null);
+  const zxingControlsRef = useRef(null);
+  const isOpenRef = useRef(false);
 
   useEffect(() => {
     // Verificación de contexto seguro requerida por la API de mediaDevices
@@ -19,6 +24,10 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
       setIsSecure(window.isSecureContext);
     }
   }, []);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen && isSecure) {
@@ -30,25 +39,194 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
     return () => detenerCamara();
   }, [isOpen, isSecure]);
 
+  const normalizeBarcodeValue = (value) => String(value ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
+  const normalizeIsbnFromBarcode = (value) => {
+    const raw = normalizeBarcodeValue(value);
+    if (!raw) return "";
+    if (raw.length === 13) return raw;
+    if (raw.length === 12) return `0${raw}`;
+    if (raw.length > 13 && (raw.startsWith("978") || raw.startsWith("979"))) return raw.slice(0, 13);
+    return raw;
+  };
+
   const iniciarCamara = async () => {
     setError("");
+    setIsDetecting(true);
+    setScannerMode("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment" } // Prioriza la cámara trasera
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-        procesarFrames();
+      const useNative = process.env.NEXT_PUBLIC_USE_NATIVE_BARCODE_DETECTOR === "true";
+      const canUseBarcodeDetector = useNative && "BarcodeDetector" in window;
+
+      if (canUseBarcodeDetector) {
+        const supportedFormats =
+          typeof window.BarcodeDetector.getSupportedFormats === "function"
+            ? await window.BarcodeDetector.getSupportedFormats()
+            : ["ean_13", "ean_8", "upc_a", "upc_e"];
+
+        const desired = ["ean_13", "ean_8", "upc_a", "upc_e"];
+        const formats = desired.filter((f) => supportedFormats.includes(f));
+
+        if (formats.length > 0) {
+          barcodeDetectorRef.current = new window.BarcodeDetector({ formats });
+          setScannerMode("nativo");
+
+          const stream = await getStreamWithFallback();
+          streamRef.current = stream;
+          await applyBestEffortVideoConstraints(stream);
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+            await videoRef.current.play();
+            procesarFrames();
+          }
+          return;
+        }
       }
+
+      if (!zxingReaderRef.current) {
+        await iniciarZXingReader();
+      }
+      if (zxingReaderRef.current) setScannerMode("zxing");
+      else setScannerMode("");
+
+      await iniciarEscaneoZXing();
     } catch (err) {
       console.error("Error al acceder a la cámara:", err);
       setError("No se pudo acceder a la cámara. Verifique los permisos.");
+      setIsDetecting(false);
+    }
+  };
+
+  const getStreamWithFallback = async () => {
+    const attempts = [
+      {
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          frameRate: { ideal: 30, max: 60 },
+        },
+      },
+      {
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 60 },
+        },
+      },
+      {
+        video: { facingMode: { ideal: "environment" } },
+      },
+      {
+        video: true,
+      },
+    ];
+
+    let lastErr = null;
+    for (const constraints of attempts) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    throw lastErr || new Error("No se pudo iniciar la cámara.");
+  };
+
+  const applyBestEffortVideoConstraints = async (stream) => {
+    try {
+      const track = stream?.getVideoTracks?.()?.[0];
+      if (!track?.applyConstraints) return;
+
+      const capabilities = track.getCapabilities ? track.getCapabilities() : {};
+
+      const advanced = [];
+      if (capabilities.focusMode?.length) advanced.push({ focusMode: "continuous" });
+      if (capabilities.exposureMode?.length) advanced.push({ exposureMode: "continuous" });
+      if (capabilities.whiteBalanceMode?.length) advanced.push({ whiteBalanceMode: "continuous" });
+
+      if (advanced.length > 0) {
+        await track.applyConstraints({ advanced });
+      }
+    } catch {
+    }
+  };
+
+  const iniciarZXingReader = async () => {
+    try {
+      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const { BarcodeFormat, DecodeHintType } = await import("@zxing/library");
+
+      const hints = new Map();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.UPC_A,
+        BarcodeFormat.UPC_E,
+        BarcodeFormat.EAN_8,
+      ]);
+      hints.set(DecodeHintType.TRY_HARDER, true);
+
+      const reader = new BrowserMultiFormatReader(hints, {
+        delayBetweenScanAttempts: 0,
+        delayBetweenScanSuccess: 500,
+        tryPlayVideoTimeout: 10000,
+      });
+      zxingReaderRef.current = reader;
+    } catch (err) {
+      console.error("No se pudo iniciar ZXing:", err);
+      zxingReaderRef.current = null;
+    }
+  };
+
+  const iniciarEscaneoZXing = async () => {
+    try {
+      if (!zxingReaderRef.current || !videoRef.current) {
+        setError("Este dispositivo no soporta escaneo por cámara. Use un escáner pistola o Android/Chrome.");
+        setIsDetecting(false);
+        return;
+      }
+
+      const stream = await getStreamWithFallback();
+      streamRef.current = stream;
+      await applyBestEffortVideoConstraints(stream);
+
+      const controls = await zxingReaderRef.current.decodeFromStream(
+        stream,
+        videoRef.current,
+        (result, err) => {
+          if (result?.getText) {
+            const isbn = normalizeIsbnFromBarcode(result.getText());
+            if (isbn) {
+              onScan(isbn);
+              detenerCamara();
+            }
+          }
+
+          if (err && err.name && err.name !== "NotFoundException") {
+            console.error("Error ZXing:", err);
+          }
+        }
+      );
+
+      zxingControlsRef.current = controls;
+    } catch (err) {
+      console.error("Error iniciando escaneo ZXing:", err);
+      setError("No se pudo iniciar el escáner. Verifique permisos de cámara.");
+      setIsDetecting(false);
     }
   };
 
   const detenerCamara = () => {
+    setIsDetecting(false);
+    setScannerMode("");
+    if (zxingControlsRef.current) {
+      try {
+        zxingControlsRef.current.stop();
+      } catch {
+      } finally {
+        zxingControlsRef.current = null;
+      }
+    }
     if (streamRef.current) {
       // Detener los tracks estrictamente para no gastar batería
       streamRef.current.getTracks().forEach(track => track.stop());
@@ -56,6 +234,24 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
     }
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = null;
+    }
+    if (zxingReaderRef.current) {
+      try {
+        zxingReaderRef.current.reset();
+      } catch {
+      } finally {
+        zxingReaderRef.current = null;
+      }
+    }
+    barcodeDetectorRef.current = null;
+
+    if (videoRef.current) {
+      try {
+        videoRef.current.pause();
+      } catch {
+      }
+      videoRef.current.srcObject = null;
     }
   };
 
@@ -73,7 +269,7 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
           await detectarCodigo();
         }
       }
-      if (isOpen) {
+      if (isOpenRef.current) {
         animationFrameRef.current = requestAnimationFrame(scan);
       }
     };
@@ -85,48 +281,32 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
     const video = videoRef.current;
     if (!video) return;
 
-    const useNative = process.env.NEXT_PUBLIC_USE_NATIVE_BARCODE_DETECTOR === "true";
-    
-    // Soporte para Android (Nativo)
-    if (useNative && "BarcodeDetector" in window) {
+    if (barcodeDetectorRef.current) {
       try {
-        const barcodeDetector = new window.BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
-        const barcodes = await barcodeDetector.detect(video);
+        const barcodes = await barcodeDetectorRef.current.detect(video);
         if (barcodes.length > 0) {
-          const isbn = barcodes[0].rawValue;
+          const isbn = normalizeIsbnFromBarcode(barcodes[0].rawValue);
           if (isbn) {
             onScan(isbn);
             detenerCamara();
+            return;
           }
         }
       } catch (err) {
         console.error("Error en BarcodeDetector nativo:", err);
       }
-    } else {
-      // Fallback para Safari/iPhone o hardware no compatible
-      try {
-        if (!canvasRef.current) return;
-        const canvas = canvasRef.current;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        
-        // Andamiaje para integrar una librería externa (ej. zxing-js o html5-qrcode)
-        // const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        // const code = ExternalLibrary.decode(imageData);
-        // if (code) onScan(code);
-
-      } catch (err) {
-        console.error("Error en fallback de canvas:", err);
-      }
     }
+  };
+
+  const handleClose = () => {
+    detenerCamara();
+    onClose();
   };
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleClose}
       title="Escanear Código de Barras (ISBN)"
       showCloseButton={false}
     >
@@ -159,9 +339,12 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
               <div className="absolute inset-0 border-[40px] border-black/40 pointer-events-none" aria-hidden="true" />
               <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-3/4 h-32 border-2 border-green-500 rounded-lg pointer-events-none" aria-hidden="true" />
               <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-3/4 h-0.5 bg-green-500/50 pointer-events-none" aria-hidden="true" />
-              
-              <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
             </div>
+            {isDetecting ? (
+              <div className="bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-xl px-4 py-3 text-sm font-semibold text-center" aria-live="polite">
+                Detectando código{scannerMode ? ` (${scannerMode})` : ""}…
+              </div>
+            ) : null}
             <p className="text-sm text-gray-500 text-center font-medium">
               Ubique el código de barras del libro en el centro del recuadro.
             </p>
@@ -172,7 +355,7 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
           <Button
             type="button"
             variant="secondary"
-            onClick={onClose}
+            onClick={handleClose}
             className="w-full sm:w-auto font-bold focus:ring-2 focus:ring-emerald-500"
             autoFocus
           >

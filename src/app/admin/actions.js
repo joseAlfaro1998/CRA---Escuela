@@ -5,6 +5,8 @@ import { createClient as createAdminClient } from "@supabase/supabase-js";
 
 async function safeLogBitacora(supabase, payload) {
   try {
+    // Guarda un registro en "bitacora" para saber quién hizo qué (auditoría básica).
+    // Si la tabla no tiene columnas nuevas (motivo/detalle), hacemos un fallback simple.
     const full = {
       actor_id: payload.actor_id ?? null,
       accion: payload.accion ?? null,
@@ -40,6 +42,10 @@ async function safeLogBitacora(supabase, payload) {
 }
 
 function getSupabaseAdminClient() {
+  // Cliente "admin" para tareas sensibles:
+  // - leer usuarios desde Auth
+  // - crear usuarios en Auth
+  // Se arma con la Service Role Key (solo servidor).
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -55,6 +61,8 @@ function getSupabaseAdminClient() {
 }
 
 async function upsertPerfilBestEffort(supabaseAdmin, perfil) {
+  // Inserta/actualiza un perfil en "perfiles".
+  // Si en tu BD faltan columnas (ej: email/estado), vamos quitando campos hasta que funcione.
   const candidate = { ...perfil };
   const keys = Object.keys(candidate);
 
@@ -80,6 +88,10 @@ async function upsertPerfilBestEffort(supabaseAdmin, perfil) {
 }
 
 export async function listUsersForAdmin() {
+  // Devuelve la lista de usuarios para el Panel Admin.
+  // Mezcla:
+  // - email (desde Supabase Auth)
+  // - rol/estado (desde tabla perfiles)
   const supabase = await createClient();
 
   const { data: actorData, error: actorError } = await supabase.auth.getUser();
@@ -93,7 +105,7 @@ export async function listUsersForAdmin() {
     .eq("id", actorData.user.id)
     .single();
 
-  if (actorPerfilError || !["admin", "bibliotecario"].includes(actorPerfil?.rol ?? "")) {
+  if (actorPerfilError || actorPerfil?.rol !== "admin") {
     return { error: "No autorizado." };
   }
 
@@ -155,6 +167,11 @@ export async function listUsersForAdmin() {
 }
 
 export async function createUserWithAuth(formData) {
+  // Crea un usuario nuevo:
+  // 1) valida datos (email/contraseña/rol)
+  // 2) confirma que el actor sea admin
+  // 3) crea el usuario en Auth con la Service Role Key
+  // 4) crea/actualiza el perfil en "perfiles"
   const emailRaw = formData.get("email");
   const passwordRaw = formData.get("password");
   const rolRaw = formData.get("rol");

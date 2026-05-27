@@ -28,8 +28,10 @@ export default function InventarioPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [filtroStock, setFiltroStock] = useState("Todos"); // "Todos", "Stock Crítico", "Agotado"
   const [detalleModal, setDetalleModal] = useState({ isOpen: false, libro: null });
+  const [isCreateSaving, setIsCreateSaving] = useState(false);
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const [isbnLookup, setIsbnLookup] = useState({ status: "idle", motivo: "", mensaje: "" });
   
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
@@ -52,6 +54,11 @@ export default function InventarioPage() {
   });
 
   const normalizeText = (value) => String(value ?? "").trim();
+  const resetCreateForm = () => {
+    // Limpia el formulario de "Agregar libro" para que no queden datos pegados si se cerró el modal.
+    setFormData({ titulo: "", autor: "", isbn: "", ubicacion: "", stock_total: 1 });
+    setIsbnLookup({ status: "idle", motivo: "", mensaje: "" });
+  };
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -111,12 +118,49 @@ export default function InventarioPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Validación simple antes de enviar a la base de datos.
+    // La idea es prevenir errores comunes (campos vacíos / ISBN con formato raro).
+    const titulo = normalizeText(formData.titulo);
+    const autor = normalizeText(formData.autor);
+    const isbn = normalizeText(formData.isbn);
+    const ubicacion = normalizeText(formData.ubicacion);
+    const stockTotal = parseInt(formData.stock_total) || 0;
+
+    if (!titulo || !autor || !isbn || !ubicacion) {
+      toast.error("Campos obligatorios", {
+        description: "Completa el título, autor, ISBN y ubicación antes de guardar.",
+      });
+      return;
+    }
+
+    const normalizedIsbn = isbn.replace(/[\s-]/g, "");
+    if (!/^\d{10}(\d{3})?$/.test(normalizedIsbn)) {
+      toast.error("ISBN inválido", {
+        description: "Ingresa un ISBN de 10 o 13 dígitos.",
+      });
+      return;
+    }
+
+    if (stockTotal < 1) {
+      toast.error("Stock inválido", {
+        description: "La cantidad debe ser al menos 1.",
+      });
+      return;
+    }
+
     const loadingToast = toast.loading("Guardando libro...");
+    setIsCreateSaving(true);
     try {
       // Mapear los datos del formulario al esquema de la BD (stock_disponible inicia igual a stock_total)
       const nuevoLibro = {
         ...formData,
-        stock_disponible: formData.stock_total
+        titulo,
+        autor,
+        isbn: normalizedIsbn,
+        ubicacion,
+        stock_total: stockTotal,
+        stock_disponible: stockTotal
       };
       
       // Llamada a Server Action en lugar del servicio cliente
@@ -126,12 +170,16 @@ export default function InventarioPage() {
       });
       await cargarLibros();
       setIsModalOpen(false);
-      setFormData({ titulo: "", autor: "", isbn: "", ubicacion: "", stock_total: 1 });
+      resetCreateForm();
     } catch (error) {
       toast.error("Error al guardar", {
         id: loadingToast,
         description: error.message || "No se pudo conectar con la base de datos.",
       });
+      // Fallback local si falla BD (opcional, podrías solo mostrar error)
+      // setLibros((prev) => [...prev, { ...formData, stock_disponible: formData.stock_total, id: Date.now() }]);
+    } finally {
+      setIsCreateSaving(false);
     }
   };
 
@@ -159,16 +207,20 @@ export default function InventarioPage() {
 
   const procesarIsbn = async (isbnVal) => {
     if (!isbnVal) return;
+    const cleanIsbn = String(isbnVal).replace(/[^0-9Xx]/g, "").toUpperCase();
+    if (!cleanIsbn) return;
+    setIsbnLookup({ status: "loading", motivo: "", mensaje: "" });
     const loadingToast = toast.loading("Buscando información del libro...");
     try {
-      const resultado = await buscarLibroPorIsbnAction(isbnVal);
+      const resultado = await buscarLibroPorIsbnAction(cleanIsbn);
       if (resultado.exito) {
         toast.success("¡Libro encontrado!", { id: loadingToast });
+        setIsbnLookup({ status: "found", motivo: "", mensaje: "" });
         setFormData((prev) => ({
           ...prev,
           titulo: resultado.titulo || prev.titulo,
           autor: resultado.autor || prev.autor,
-          isbn: isbnVal
+          isbn: cleanIsbn
         }));
         
         // Mover foco al campo Ubicación
@@ -183,16 +235,27 @@ export default function InventarioPage() {
           id: loadingToast,
           description: resultado.mensaje || "Ingrese los datos manualmente."
         });
+        setIsbnLookup({
+          status: "error",
+          motivo: resultado.motivo || "not_found",
+          mensaje: resultado.mensaje || "Ingrese los datos manualmente.",
+        });
       }
     } catch (err) {
       toast.error("Error de búsqueda", { id: loadingToast, description: "Hubo un error al conectar con la base de datos externa." });
+      setIsbnLookup({
+        status: "error",
+        motivo: "service_issue",
+        mensaje: "No se pudo conectar con el servicio de búsqueda.",
+      });
     }
   };
 
   const handleScan = async (isbn) => {
     setIsScannerOpen(false);
-    setFormData((prev) => ({ ...prev, isbn }));
-    await procesarIsbn(isbn);
+    const cleanIsbn = String(isbn ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
+    setFormData((prev) => ({ ...prev, isbn: cleanIsbn }));
+    await procesarIsbn(cleanIsbn);
   };
 
   const handleIsbnKeyDown = (e) => {
@@ -265,6 +328,20 @@ export default function InventarioPage() {
     !normalizeText(editFormData.titulo) ||
     !normalizeText(editFormData.autor);
 
+  const createTitulo = normalizeText(formData.titulo);
+  const createAutor = normalizeText(formData.autor);
+  const createIsbn = normalizeText(formData.isbn);
+  const createUbicacion = normalizeText(formData.ubicacion);
+  const createStockTotal = parseInt(formData.stock_total) || 0;
+  const isCreateSaveDisabled =
+    // Bloquea "Guardar Libro" mientras faltan datos o mientras ya se está guardando.
+    isCreateSaving ||
+    !createTitulo ||
+    !createAutor ||
+    !createIsbn ||
+    !createUbicacion ||
+    createStockTotal < 1;
+
   return (
     <div className="flex flex-col gap-6">
       {/* Cabecera de la sección con el botón grande para añadir */}
@@ -310,7 +387,10 @@ export default function InventarioPage() {
           
           {/* Botón de gran tamaño para accesibilidad motriz */}
           <Button 
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              resetCreateForm();
+              setIsModalOpen(true);
+            }}
             className="w-full sm:w-auto shadow-md"
             aria-haspopup="dialog"
           >
@@ -544,7 +624,10 @@ export default function InventarioPage() {
       {/* Modal accesible para agregar libro */}
       <Modal 
         isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          resetCreateForm();
+        }}
         title="Registrar Nuevo Libro"
       >
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
@@ -559,6 +642,11 @@ export default function InventarioPage() {
               required 
               placeholder="Ej. Papelucho"
             />
+            {isbnLookup.status === "error" && isbnLookup.motivo === "not_found" ? (
+              <p className="text-sm text-amber-700 font-semibold">
+                No se pudo autocompletar desde Open Library. Complete el título y autor manualmente.
+              </p>
+            ) : null}
           </div>
           
           <div className="flex flex-col gap-2">
@@ -594,8 +682,12 @@ export default function InventarioPage() {
                 id="isbn"
                 inputMode="numeric"
                 value={formData.isbn}
-                onChange={(e) => setFormData({ ...formData, isbn: e.target.value })}
+                onChange={(e) => {
+                  setFormData({ ...formData, isbn: e.target.value });
+                  if (isbnLookup.status !== "idle") setIsbnLookup({ status: "idle", motivo: "", mensaje: "" });
+                }}
                 onKeyDown={handleIsbnKeyDown}
+                required
                 placeholder="Ej. 9788424115005"
               />
             </div>
@@ -614,6 +706,7 @@ export default function InventarioPage() {
                 ]}
                 defaultValue={formData.ubicacion}
                 onChange={(val) => setFormData({ ...formData, ubicacion: val })}
+                required
                 placeholder="Seleccione la ubicación..."
               />
             </div>
@@ -639,12 +732,16 @@ export default function InventarioPage() {
             <Button 
               type="button" 
               variant="secondary" 
-              onClick={() => setIsModalOpen(false)}
+              onClick={() => {
+                setIsModalOpen(false);
+                resetCreateForm();
+              }}
               className="flex-1"
+              disabled={isCreateSaving}
             >
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1">
+            <Button type="submit" className="flex-1" disabled={isCreateSaveDisabled}>
               Guardar Libro
             </Button>
           </div>

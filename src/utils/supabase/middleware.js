@@ -59,7 +59,8 @@ export const updateSession = async (request) => {
     return NextResponse.redirect(url);
   }
 
-  // Protección de ruta /admin basada en rol de Supabase
+  // Protección de ruta /admin basada en rol:
+  // si alguien intenta entrar por URL, solo Admin puede pasar.
   if (user && request.nextUrl.pathname.startsWith('/admin')) {
     // Consultamos el perfil del usuario para validar el rol
     const { data: perfil } = await supabase
@@ -68,7 +69,7 @@ export const updateSession = async (request) => {
       .eq('id', user.id)
       .single();
       
-    if (!["admin", "bibliotecario"].includes(perfil?.rol)) {
+    if (perfil?.rol !== "admin") {
       // Si no es admin, redirigir al Dashboard
       const url = request.nextUrl.clone();
       url.pathname = '/dashboard';

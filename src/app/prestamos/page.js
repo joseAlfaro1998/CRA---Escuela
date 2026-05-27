@@ -77,12 +77,14 @@ export default function PrestamosPage() {
     }
   }, [authLoading, user]);
 
+  // Si el modal se cierra, también cerramos el menú de filtro de socios.
   useEffect(() => {
     if (!isModalOpen) {
       setIsSocioFilterOpen(false);
     }
   }, [isModalOpen]);
 
+  // Cierra el menú de filtro cuando se hace click fuera del botón/menú.
   useEffect(() => {
     if (!isSocioFilterOpen) return;
 
@@ -97,6 +99,7 @@ export default function PrestamosPage() {
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [isSocioFilterOpen]);
 
+  // Lista de socios filtrada por tipo y ordenada alfabéticamente (para buscar más rápido).
   const sociosFiltradosOrdenados = useMemo(() => {
     const term = String(filtroTipoSocio || "").trim().toLowerCase();
     const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
@@ -117,12 +120,14 @@ export default function PrestamosPage() {
     });
   }, [socios, filtroTipoSocio]);
 
+  // Ajusta el texto del placeholder para dejar claro qué filtro está activo.
   const socioPlaceholder = useMemo(() => {
     if (filtroTipoSocio === "Profesor") return "-- Buscar y seleccionar socio (Profesores) --";
     if (filtroTipoSocio === "Estudiante") return "-- Buscar y seleccionar socio (Alumnos) --";
     return "-- Buscar y seleccionar socio --";
   }, [filtroTipoSocio]);
 
+  // Si el usuario cambia el filtro y el socio seleccionado ya no calza, limpiamos la selección.
   useEffect(() => {
     if (!formData?.socio_id) return;
     const exists = sociosFiltradosOrdenados.some((s) => String(s?.id ?? "") === String(formData.socio_id));
