@@ -43,8 +43,6 @@ export default function Navbar() {
     { href: "/inventario", label: "Libros" },
     { href: "/dashboard/activos", label: "Equipos" },
     { href: "/socios", label: "Socios" },
-    // QR DE ACCESO (Estudiantes): abre /qr para generar un QR que redirige al /login.
-    { href: "/qr", label: "QR" },
   ];
 
   return (

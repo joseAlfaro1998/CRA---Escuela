@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
-import { updateUserName, updateUserRole } from "./actions";
+import { createUserWithAuth, listUsersForAdmin, updateUserRole } from "./actions";
 
 const ROLE_OPTIONS = [
   { value: "admin", label: "Admin" },
@@ -22,8 +22,10 @@ export default function AdminPage() {
   const [bitacora, setBitacora] = useState([]);
   const [search, setSearch] = useState("");
   const [currentUserId, setCurrentUserId] = useState("");
-  const [draftNames, setDraftNames] = useState({});
   const [draftRoles, setDraftRoles] = useState({});
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState("estudiante");
   const [isPending, startTransition] = useTransition();
 
   const { role: actorRol } = useAuth();
@@ -51,16 +53,11 @@ export default function AdminPage() {
   const cargar = async () => {
     setLoading(true);
     try {
-      const { data: perfilesData, error: perfilesError } = await supabase
-        .from("perfiles")
-        .select("*")
-        .order("id", { ascending: true });
-
-      if (perfilesError) {
-        throw perfilesError;
+      const res = await listUsersForAdmin();
+      if (res?.error) {
+        throw new Error(res.error);
       }
-
-      setPerfiles(perfilesData || []);
+      setPerfiles(Array.isArray(res?.users) ? res.users : []);
     } catch (e) {
       toast.error("No se pudieron cargar los usuarios.", {
         description: e?.message,
@@ -81,7 +78,6 @@ export default function AdminPage() {
     })();
   }, []);
 
-  const canEditUsernames = actorRol === "admin" || actorRol === "bibliotecario";
   const canEditRoles = actorRol === "admin";
 
   const perfilesById = useMemo(() => {
@@ -101,12 +97,10 @@ export default function AdminPage() {
       const id = String(p?.id ?? "").toLowerCase();
       const rol = String(p?.rol ?? "").toLowerCase();
       const email = String(p?.email ?? "").toLowerCase();
-      const nombreUsuario = String(p?.nombre_usuario ?? "").toLowerCase();
       return (
         id.includes(term) ||
         rol.includes(term) ||
-        email.includes(term) ||
-        nombreUsuario.includes(term)
+        email.includes(term)
       );
     });
   }, [perfiles, search]);
@@ -142,52 +136,30 @@ export default function AdminPage() {
     });
   };
 
-  const handleNameChange = (userId, value) => {
-    setDraftNames((prev) => ({ ...prev, [userId]: value }));
-  };
+  const canCreateUsers = actorRol === "admin";
 
-  const canEditTargetName = (targetUserId, targetRol) => {
-    if (!canEditUsernames) return false;
-    if (actorRol === "admin") return true;
-    if (actorRol === "bibliotecario") {
-      const isSelf = Boolean(currentUserId) && targetUserId === currentUserId;
-      return isSelf || targetRol === "profesor" || targetRol === "estudiante";
-    }
-    return false;
-  };
-
-  const handleNameSave = (userId) => {
-    const nextName = String(draftNames?.[userId] ?? "").trim();
+  const handleCreateUser = () => {
     const fd = new FormData();
-    fd.set("userId", userId);
-    fd.set("nombre_usuario", nextName);
+    fd.set("email", newUserEmail);
+    fd.set("password", newUserPassword);
+    fd.set("rol", newUserRole);
 
-    const loadingToast = toast.loading("Actualizando nombre...");
+    const loadingToast = toast.loading("Creando usuario...");
     startTransition(async () => {
-      const res = await updateUserName(fd);
+      const res = await createUserWithAuth(fd);
       if (res?.error) {
-        toast.error("No se pudo actualizar el nombre.", {
+        toast.error("No se pudo crear el usuario.", {
           id: loadingToast,
           description: res.error,
         });
         return;
       }
 
-      toast.success("Nombre actualizado.", { id: loadingToast });
-      setPerfiles((prev) =>
-        Array.isArray(prev)
-          ? prev.map((p) =>
-              String(p?.id ?? "") === userId ? { ...p, nombre_usuario: nextName } : p
-            )
-          : prev
-      );
-      setDraftNames((prev) => {
-        if (!prev || typeof prev !== "object") return {};
-        const next = { ...prev };
-        delete next[userId];
-        return next;
-      });
-      await cargarBitacora();
+      toast.success("Usuario creado.", { id: loadingToast });
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setNewUserRole("estudiante");
+      await cargar();
     });
   };
 
@@ -228,7 +200,7 @@ export default function AdminPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por nombre, id, rol o email..."
+                placeholder="Buscar por id, rol o email..."
                 aria-label="Buscar usuario"
               />
             </div>
@@ -240,9 +212,68 @@ export default function AdminPage() {
 
         {tab === "usuarios" ? (
           <div className="p-4">
-            {currentUserId ? (
-              <div className="mb-4 text-sm text-gray-600">
-                Tu usuario: <span className="font-semibold text-gray-900 break-all">{currentUserId}</span>
+            {canCreateUsers ? (
+              <div className="mb-4 bg-gray-50 border border-gray-200 rounded-xl p-4">
+                <div className="font-bold text-gray-900 mb-3">Crear usuario</div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
+                  <div className="md:col-span-2">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Email
+                    </label>
+                    <Input
+                      value={newUserEmail}
+                      onChange={(e) => setNewUserEmail(e.target.value)}
+                      placeholder="correo@ejemplo.com"
+                      aria-label="Email del nuevo usuario"
+                      disabled={isPending}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Contraseña
+                    </label>
+                    <Input
+                      value={newUserPassword}
+                      onChange={(e) => setNewUserPassword(e.target.value)}
+                      placeholder="Mínimo 6 caracteres"
+                      aria-label="Contraseña del nuevo usuario"
+                      disabled={isPending}
+                      type="password"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Rol
+                    </label>
+                    <select
+                      className="h-10 w-full rounded-md border border-gray-300 bg-white px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      value={newUserRole}
+                      onChange={(e) => setNewUserRole(e.target.value)}
+                      disabled={isPending}
+                      aria-label="Rol del nuevo usuario"
+                    >
+                      {ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <Button
+                    type="button"
+                    onClick={handleCreateUser}
+                    disabled={
+                      isPending ||
+                      !String(newUserEmail).trim() ||
+                      !String(newUserPassword).trim() ||
+                      !String(newUserRole).trim()
+                    }
+                  >
+                    Crear
+                  </Button>
+                </div>
               </div>
             ) : null}
             {loading ? (
@@ -257,7 +288,6 @@ export default function AdminPage() {
                       <th className="py-3 pr-4">Usuario</th>
                       <th className="py-3 pr-4">Rol</th>
                       <th className="py-3 pr-4">Estado</th>
-                      <th className="py-3 pr-4">Acciones</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -266,9 +296,7 @@ export default function AdminPage() {
                       const rol = String(p?.rol ?? "");
                       const estado = String(p?.estado ?? "activo");
                       const email = p?.email ? String(p.email) : "";
-                      const nombreUsuario = p?.nombre_usuario ? String(p.nombre_usuario) : "";
                       const isCurrent = Boolean(currentUserId) && userId === currentUserId;
-                      const canEditThisName = canEditTargetName(userId, rol);
                       return (
                         <tr
                           key={userId}
@@ -276,18 +304,13 @@ export default function AdminPage() {
                         >
                           <td className="py-3 pr-4">
                             <div className="font-semibold text-gray-900 flex items-center gap-2">
-                              <span className="break-all">{nombreUsuario || email || userId}</span>
+                              <span className="break-all">{email || "Sin email"}</span>
                               {isCurrent ? (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">
                                   Tú
                                 </span>
                               ) : null}
                             </div>
-                            {nombreUsuario ? (
-                              <div className="text-gray-500 break-all">{email || userId}</div>
-                            ) : email ? (
-                              <div className="text-gray-500 break-all">{userId}</div>
-                            ) : null}
                           </td>
                           <td className="py-3 pr-4">
                             <div className="flex items-center gap-2 min-w-[220px]">
@@ -296,7 +319,7 @@ export default function AdminPage() {
                                 value={String(draftRoles?.[userId] ?? rol)}
                                 onChange={(e) => handleRoleChange(userId, e.target.value)}
                                 disabled={isPending || !canEditRoles}
-                                aria-label={`Cambiar rol para ${email || userId}`}
+                                aria-label={`Cambiar rol para ${email || "usuario"}`}
                               >
                                 <option value="" disabled>
                                   Seleccionar...
@@ -333,35 +356,6 @@ export default function AdminPage() {
                               {estado}
                             </span>
                           </td>
-                          <td className="py-3 pr-4">
-                            {canEditUsernames ? (
-                              <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-[260px]">
-                                <div className="w-full sm:w-56">
-                                  <Input
-                                    value={String(draftNames?.[userId] ?? "")}
-                                    onChange={(e) => handleNameChange(userId, e.target.value)}
-                                    placeholder="Nombre de usuario..."
-                                    aria-label={`Editar nombre de usuario para ${nombreUsuario || email || userId}`}
-                                    disabled={isPending || !canEditThisName}
-                                  />
-                                </div>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => handleNameSave(userId)}
-                                  disabled={
-                                    isPending ||
-                                    !canEditThisName ||
-                                    !String(draftNames?.[userId] ?? "").trim()
-                                  }
-                                >
-                                  Guardar
-                                </Button>
-                              </div>
-                            ) : (
-                              <span className="text-gray-400">—</span>
-                            )}
-                          </td>
                         </tr>
                       );
                     })}
@@ -394,11 +388,7 @@ export default function AdminPage() {
                       const fecha = b?.created_at ? new Date(b.created_at).toLocaleString() : "—";
                       const actorId = b?.actor_id ? String(b.actor_id) : "";
                       const actorPerfil = actorId ? perfilesById.get(actorId) : null;
-                      const actorNombre = actorPerfil?.nombre_usuario
-                        ? String(actorPerfil.nombre_usuario)
-                        : actorPerfil?.email
-                          ? String(actorPerfil.email)
-                          : "";
+                      const actorNombre = actorPerfil?.email ? String(actorPerfil.email) : "";
                       const accion = String(b?.accion ?? "—");
                       const entidad = String(b?.entidad ?? "—");
                       const entidadId = b?.entidad_id ? String(b.entidad_id) : "";
@@ -413,15 +403,11 @@ export default function AdminPage() {
                         <tr key={id} className="border-b border-gray-100">
                           <td className="py-3 pr-4 whitespace-nowrap">{fecha}</td>
                           <td className="py-3 pr-4">
-                            {actorNombre ? (
-                              <div className="font-semibold text-gray-900">{actorNombre}</div>
-                            ) : null}
-                            <div className="text-gray-600 break-all">{actorId || "—"}</div>
+                            <div className="font-semibold text-gray-900">{actorNombre || "—"}</div>
                           </td>
                           <td className="py-3 pr-4">{accion}</td>
                           <td className="py-3 pr-4">
                             <div className="font-semibold text-gray-900">{entidad}</div>
-                            {entidadId ? <div className="text-gray-500 break-all">{entidadId}</div> : null}
                           </td>
                           <td className="py-3 pr-4">
                             {motivo ? <div className="text-gray-900">{motivo}</div> : <div className="text-gray-400">—</div>}

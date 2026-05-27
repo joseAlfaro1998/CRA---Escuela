@@ -93,17 +93,6 @@ export default function BottomNav() {
               )}
               
               <li>
-                {/* QR DE ACCESO (Estudiantes): abre /qr para generar un QR que redirige al /login. */}
-                <Link
-                  href="/qr"
-                  onClick={() => setIsMenuOpen(false)}
-                  className="flex items-center gap-4 p-4 min-h-[44px] bg-gray-50 text-gray-900 rounded-xl font-bold active:bg-gray-100 transition-colors"
-                >
-                  Código QR
-                </Link>
-              </li>
-
-              <li>
                 <form action={logout} className="w-full">
                   <button
                     type="submit"

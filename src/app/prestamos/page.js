@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen, SlidersHorizontal, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -31,6 +31,9 @@ export default function PrestamosPage() {
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filtroTipoRecurso, setFiltroTipoRecurso] = useState("Todos"); // "Todos", "Libros", "Equipos"
+  const [filtroTipoSocio, setFiltroTipoSocio] = useState("Todos"); // "Todos", "Profesor", "Estudiante"
+  const [isSocioFilterOpen, setIsSocioFilterOpen] = useState(false);
+  const socioFilterRef = useRef(null);
 
   const [devolucionModal, setDevolucionModal] = useState({
     isOpen: false,
@@ -71,6 +74,60 @@ export default function PrestamosPage() {
       cargarDatos();
     }
   }, [authLoading, user]);
+
+  useEffect(() => {
+    if (!isModalOpen) {
+      setIsSocioFilterOpen(false);
+    }
+  }, [isModalOpen]);
+
+  useEffect(() => {
+    if (!isSocioFilterOpen) return;
+
+    const onPointerDown = (e) => {
+      const el = socioFilterRef.current;
+      if (!el) return;
+      if (el.contains(e.target)) return;
+      setIsSocioFilterOpen(false);
+    };
+
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [isSocioFilterOpen]);
+
+  const sociosFiltradosOrdenados = useMemo(() => {
+    const term = String(filtroTipoSocio || "").trim().toLowerCase();
+    const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
+
+    const filtered = (socios || []).filter((s) => {
+      const tipo = String(s?.tipo ?? "").trim().toLowerCase();
+      if (!term || term === "todos") return true;
+      return tipo === term;
+    });
+
+    return filtered.sort((a, b) => {
+      const an = String(a?.nombre_completo ?? "").trim();
+      const bn = String(b?.nombre_completo ?? "").trim();
+      if (an && bn) return collator.compare(an, bn);
+      if (an) return -1;
+      if (bn) return 1;
+      return collator.compare(String(a?.rut ?? ""), String(b?.rut ?? ""));
+    });
+  }, [socios, filtroTipoSocio]);
+
+  const socioPlaceholder = useMemo(() => {
+    if (filtroTipoSocio === "Profesor") return "-- Buscar y seleccionar socio (Profesores) --";
+    if (filtroTipoSocio === "Estudiante") return "-- Buscar y seleccionar socio (Alumnos) --";
+    return "-- Buscar y seleccionar socio --";
+  }, [filtroTipoSocio]);
+
+  useEffect(() => {
+    if (!formData?.socio_id) return;
+    const exists = sociosFiltradosOrdenados.some((s) => String(s?.id ?? "") === String(formData.socio_id));
+    if (!exists) {
+      setFormData((prev) => ({ ...prev, socio_id: "" }));
+    }
+  }, [filtroTipoSocio, sociosFiltradosOrdenados]);
 
   const cargarDatos = async () => {
     setIsLoading(true);
@@ -715,6 +772,55 @@ export default function PrestamosPage() {
             <label htmlFor="socio_id" className="font-bold text-gray-700 text-lg">
               Seleccionar Socio (Alumno/Profesor)
             </label>
+              <div className="flex items-center justify-end mb-2">
+                <div className="relative" ref={socioFilterRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsSocioFilterOpen((v) => !v)}
+                    className="relative inline-flex items-center justify-center h-10 w-10 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label="Filtrar socios"
+                    aria-haspopup="menu"
+                    aria-expanded={isSocioFilterOpen}
+                  >
+                    <SlidersHorizontal size={18} />
+                    {filtroTipoSocio !== "Todos" ? (
+                      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-white" />
+                    ) : null}
+                  </button>
+
+                  {isSocioFilterOpen ? (
+                    <div
+                      role="menu"
+                      className="absolute right-0 mt-2 w-56 rounded-xl border border-gray-200 bg-white shadow-lg overflow-hidden z-50"
+                    >
+                      {[
+                        { value: "Todos", label: "Todos" },
+                        { value: "Profesor", label: "Profesores" },
+                        { value: "Estudiante", label: "Alumnos" },
+                      ].map((opt) => {
+                        const isSelected = filtroTipoSocio === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setFiltroTipoSocio(opt.value);
+                              setIsSocioFilterOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-4 py-3 text-left text-sm font-semibold ${
+                              isSelected ? "bg-blue-50 text-blue-800" : "text-gray-800 hover:bg-gray-50"
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {isSelected ? <Check size={18} /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
               <select 
                 id="socio_id"
                 className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -722,8 +828,8 @@ export default function PrestamosPage() {
                 onChange={(e) => setFormData({ ...formData, socio_id: e.target.value })}
                 required
               >
-                <option value="">-- Buscar y seleccionar socio --</option>
-                {socios.map(socio => (
+                <option value="">{socioPlaceholder}</option>
+                {sociosFiltradosOrdenados.map(socio => (
                   <option key={socio.id} value={socio.id}>
                     {socio.rut} - {socio.nombre_completo} ({socio.tipo})
                   </option>

@@ -29,7 +29,7 @@ export default function ActivosPage() {
   // Estado para el formulario
   const [formData, setFormData] = useState({ 
     nombre: "", 
-    tipo: "Data", 
+    tipo: "", 
     numero_serie: "",
     descripcion: "",
     estado: "Disponible" 
@@ -92,13 +92,23 @@ export default function ActivosPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const nombre = normalizeText(formData.nombre);
+    const tipo = normalizeText(formData.tipo);
+
+    if (!nombre || !tipo) {
+      toast.error("Completa los campos obligatorios.", {
+        description: "Debes ingresar un nombre y seleccionar un tipo.",
+      });
+      return;
+    }
+
     const loadingToast = toast.loading("Guardando equipo...");
     try {
       await activosService.agregarActivo(formData);
       toast.success("¡Equipo agregado correctamente!", { id: loadingToast });
       await cargarActivos();
       setIsModalOpen(false);
-      setFormData({ nombre: "", tipo: "Data", numero_serie: "", descripcion: "", estado: "Disponible" });
+      setFormData({ nombre: "", tipo: "", numero_serie: "", descripcion: "", estado: "Disponible" });
     } catch (error) {
       toast.error("Error al guardar", {
         id: loadingToast,
@@ -167,6 +177,8 @@ export default function ActivosPage() {
     !hasEditChanges ||
     !normalizeText(editFormData.nombre) ||
     !normalizeText(editFormData.tipo);
+
+  const isCreateSaveDisabled = !normalizeText(formData.nombre) || !normalizeText(formData.tipo);
 
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto p-4 md:p-0">
@@ -403,7 +415,11 @@ export default function ActivosPage() {
                 className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 value={formData.tipo}
                 onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
+                required
               >
+                <option value="" disabled>
+                  Seleccionar...
+                </option>
                 <option value="Data">Data Proyector</option>
                 <option value="Notebook">Notebook</option>
                 <option value="Parlante">Parlante / Audio</option>
@@ -445,7 +461,7 @@ export default function ActivosPage() {
             >
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1">
+            <Button type="submit" className="flex-1" disabled={isCreateSaveDisabled}>
               Guardar Equipo
             </Button>
           </div>
