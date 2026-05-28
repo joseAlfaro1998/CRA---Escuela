@@ -830,7 +830,7 @@ export default function PrestamosPage() {
               </div>
               <select 
                 id="socio_id"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full select-dark"
                 value={formData.socio_id}
                 onChange={(e) => setFormData({ ...formData, socio_id: e.target.value })}
                 required
@@ -852,8 +852,8 @@ export default function PrestamosPage() {
               </label>
               <select 
                 id="libro_id"
-                className={`flex h-12 w-full rounded-md border bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:border-transparent ${
-                  sinStock ? 'border-red-500 focus:ring-red-500' : 'border-gray-300 focus:ring-blue-500'
+                className={`w-full select-dark ${
+                  sinStock ? 'border-red-500 focus:ring-red-500' : ''
                 }`}
                 value={formData.libro_id}
                 onChange={(e) => setFormData({ ...formData, libro_id: e.target.value, cantidad: 1 })}
@@ -903,7 +903,7 @@ export default function PrestamosPage() {
               </label>
               <select 
                 id="activo_id"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full select-dark"
                 value={formData.activo_id}
                 onChange={(e) => setFormData({ ...formData, activo_id: e.target.value })}
                 required={formData.tipo_recurso === "Equipo"}
@@ -940,9 +940,10 @@ export default function PrestamosPage() {
               <label htmlFor="fecha_devolucion" className="font-bold text-gray-700 text-lg">
                 Fecha de Devolución Sugerida
               </label>
-              <Input 
+              <input 
                 id="fecha_devolucion"
                 type="date"
+                className="w-full input-date-dark"
                 value={formData.fecha_devolucion_estimada}
                 onChange={(e) => setFormData({ ...formData, fecha_devolucion_estimada: e.target.value })}
                 required 

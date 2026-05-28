@@ -373,7 +373,7 @@ export default function InventarioPage() {
             </div>
 
             <select 
-              className="h-10 rounded-md border border-gray-300 bg-white px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full sm:w-auto min-w-[200px] select-dark text-sm h-10 px-3 py-1"
               value={filtroStock}
               onChange={(e) => setFiltroStock(e.target.value)}
               aria-label="Filtrar por estado de stock"
@@ -429,16 +429,18 @@ export default function InventarioPage() {
 
                     if (pct === 0) {
                       label = "Agotado";
-                      style = "bg-red-100 text-red-800";
+                      style = "bg-red-50 text-red-700 border-red-200";
                       Icon = XCircle;
                     } else if (pct <= 50) {
                       label = "Crítico";
-                      style = "bg-yellow-100 text-yellow-800";
+                      style = "bg-amber-50 text-amber-700 border-amber-200";
                       Icon = AlertTriangle;
+                    } else {
+                      style = "bg-emerald-50 text-emerald-700 border-emerald-200";
                     }
 
                     return (
-                      <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 ${style}`}>
+                      <span className={`py-1 px-2 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 border shadow-sm ${style}`}>
                         <Icon size={12} />
                         {label}
                       </span>
@@ -448,15 +450,15 @@ export default function InventarioPage() {
 
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex flex-col gap-1 w-full">
-                    <div className="flex justify-between text-xs font-medium text-gray-600">
+                    <div className="flex justify-between text-[10px] font-bold text-gray-500 uppercase tracking-tight">
                       <span>{libro.stock_disponible} / {libro.stock_total}</span>
                       <span>{libro.porcentaje_disponible}%</span>
                     </div>
                     <div className="w-full bg-gray-200 rounded-full h-1.5">
                       <div 
                         className={`h-1.5 rounded-full transition-all duration-500 ${
-                          libro.porcentaje_disponible > 50 ? 'bg-green-500' :
-                          libro.porcentaje_disponible >= 20 ? 'bg-yellow-500' :
+                          libro.porcentaje_disponible > 50 ? 'bg-emerald-500' :
+                          libro.porcentaje_disponible >= 20 ? 'bg-amber-500' :
                           'bg-red-500'
                         }`}
                         style={{ width: `${libro.porcentaje_disponible}%` }}
@@ -465,7 +467,7 @@ export default function InventarioPage() {
                   </div>
                   
                   {libro.stock_en_reparacion > 0 && (
-                    <div className="flex items-center gap-1 text-[10px] font-bold text-orange-700 bg-orange-100 px-2 py-1 rounded-md shrink-0">
+                    <div className="flex items-center gap-1 text-[10px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-1 rounded-full shrink-0 shadow-sm uppercase tracking-tighter">
                       <Wrench size={12} />
                       {libro.stock_en_reparacion} taller
                     </div>
@@ -531,21 +533,21 @@ export default function InventarioPage() {
                       {(() => {
                         const pct = libro.porcentaje_disponible;
                         let label = "Disponible";
-                        let style = "bg-green-100 text-green-800";
+                        let style = "bg-emerald-50 text-emerald-700 border-emerald-200";
                         let Icon = CheckCircle2;
 
                         if (pct === 0) {
                           label = "Agotado";
-                          style = "bg-red-100 text-red-800";
+                          style = "bg-red-50 text-red-700 border-red-200";
                           Icon = XCircle;
                         } else if (pct <= 50) {
                           label = "Stock Crítico";
-                          style = "bg-yellow-100 text-yellow-800";
+                          style = "bg-amber-50 text-amber-700 border-amber-200";
                           Icon = AlertTriangle;
                         }
 
                         return (
-                          <span className={`py-1 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 ${style}`}>
+                          <span className={`py-1 px-3 rounded-full text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1 border shadow-sm ${style}`}>
                             <Icon size={12} />
                             {label}
                           </span>
@@ -554,8 +556,8 @@ export default function InventarioPage() {
                     </td>
                     <td className="px-6 py-4">
                       {libro.stock_en_reparacion > 0 ? (
-                        <div className="flex items-center gap-2 text-orange-700 font-bold bg-orange-100 px-3 py-1 rounded-lg w-fit">
-                          <AlertTriangle size={16} />
+                        <div className="flex items-center gap-2 text-orange-700 font-bold bg-orange-50 border border-orange-200 px-3 py-1 rounded-full w-fit shadow-sm text-xs uppercase tracking-tight">
+                          <Wrench size={16} />
                           {libro.stock_en_reparacion} {libro.stock_en_reparacion === 1 ? 'unidad' : 'unidades'}
                         </div>
                       ) : (
@@ -564,12 +566,12 @@ export default function InventarioPage() {
                     </td>
                     <td className="px-6 py-4 min-w-[200px]">
                       <div className="flex flex-col gap-1">
-                        <div className="flex justify-between items-center text-xs font-medium text-gray-600">
+                        <div className="flex justify-between items-center text-[10px] font-bold text-gray-500 uppercase tracking-tight">
                           <div className="flex items-center gap-1 group relative">
                             <span>{libro.stock_disponible} de {libro.stock_total} unidades</span>
                             <Info size={14} className="text-blue-500 cursor-help" />
                             {/* Tooltip simple nativo CSS/Tailwind */}
-                            <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-64 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl z-50 leading-tight">
+                            <div className="invisible group-hover:visible absolute bottom-full left-0 mb-2 w-64 p-2 bg-gray-900 text-white text-[10px] rounded shadow-xl z-50 leading-tight normal-case font-normal">
                               Stock disponible = Total ({libro.stock_total}) - Prestados ({libro.cantidad_prestados || 0}) - En Mantención ({libro.stock_en_reparacion || 0})
                             </div>
                           </div>
@@ -578,8 +580,8 @@ export default function InventarioPage() {
                         <div className="w-full bg-gray-200 rounded-full h-2">
                           <div 
                             className={`h-2 rounded-full transition-all duration-500 ${
-                              libro.porcentaje_disponible > 50 ? 'bg-green-500' :
-                              libro.porcentaje_disponible >= 20 ? 'bg-yellow-500' :
+                              libro.porcentaje_disponible > 50 ? 'bg-emerald-500' :
+                              libro.porcentaje_disponible >= 20 ? 'bg-amber-500' :
                               'bg-red-500'
                             }`}
                             style={{ width: `${libro.porcentaje_disponible}%` }}
@@ -662,54 +664,52 @@ export default function InventarioPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="isbn" className="font-bold text-gray-700 text-lg flex items-center justify-between">
-                <span>ISBN</span>
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  size="sm" 
-                  className="h-8 px-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
-                  onClick={() => setIsScannerOpen(true)}
-                  aria-label="Abrir cámara para escanear ISBN"
-                >
-                  <Camera size={18} className="mr-1" aria-hidden="true" />
-                  Escanear
-                </Button>
-              </label>
-              <Input 
-                id="isbn"
-                inputMode="numeric"
-                value={formData.isbn}
-                onChange={(e) => {
-                  setFormData({ ...formData, isbn: e.target.value });
-                  if (isbnLookup.status !== "idle") setIsbnLookup({ status: "idle", motivo: "", mensaje: "" });
-                }}
-                onKeyDown={handleIsbnKeyDown}
-                required
-                placeholder="Ej. 9788424115005"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="isbn" className="font-bold text-gray-700 text-lg flex items-center justify-between">
+              <span>ISBN</span>
+              <Button 
+                type="button" 
+                variant="ghost" 
+                size="sm" 
+                className="h-8 px-2 text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                onClick={() => setIsScannerOpen(true)}
+                aria-label="Abrir cámara para escanear ISBN"
+              >
+                <Camera size={18} className="mr-1" aria-hidden="true" />
+                Escanear
+              </Button>
+            </label>
+            <Input 
+              id="isbn"
+              inputMode="numeric"
+              value={formData.isbn}
+              onChange={(e) => {
+                setFormData({ ...formData, isbn: e.target.value });
+                if (isbnLookup.status !== "idle") setIsbnLookup({ status: "idle", motivo: "", mensaje: "" });
+              }}
+              onKeyDown={handleIsbnKeyDown}
+              required
+              placeholder="Ej. 9788424115005"
+            />
+          </div>
 
-            <div className="flex flex-col gap-2">
-              <SelectorHibrido
-                id="ubicacion"
-                name="ubicacion"
-                label="Ubicación"
-                options={[
-                  "Sector Infantil",
-                  "Estante Literatura General A",
-                  "Estante Ciencias B",
-                  "Mueble Enciclopedias",
-                  "Bodega CRA"
-                ]}
-                defaultValue={formData.ubicacion}
-                onChange={(val) => setFormData({ ...formData, ubicacion: val })}
-                required
-                placeholder="Seleccione la ubicación..."
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <SelectorHibrido
+              id="ubicacion"
+              name="ubicacion"
+              label="Ubicación"
+              options={[
+                "Sector Infantil",
+                "Estante Literatura General A",
+                "Estante Ciencias B",
+                "Mueble Enciclopedias",
+                "Bodega CRA"
+              ]}
+              value={formData.ubicacion}
+              onChange={(val) => setFormData({ ...formData, ubicacion: val })}
+              required
+              placeholder="Seleccione la ubicación..."
+            />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -828,37 +828,35 @@ export default function InventarioPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="edit_isbn" className="font-bold text-gray-700 text-lg">
-                ISBN
-              </label>
-              <Input
-                id="edit_isbn"
-                inputMode="numeric"
-                value={editFormData.isbn}
-                onChange={(e) => setEditFormData({ ...editFormData, isbn: e.target.value })}
-                placeholder="Ej. 9788424115005"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_isbn" className="font-bold text-gray-700 text-lg">
+              ISBN
+            </label>
+            <Input
+              id="edit_isbn"
+              inputMode="numeric"
+              value={editFormData.isbn}
+              onChange={(e) => setEditFormData({ ...editFormData, isbn: e.target.value })}
+              placeholder="Ej. 9788424115005"
+            />
+          </div>
 
-            <div className="flex flex-col gap-2">
-              <SelectorHibrido
-                id="edit_ubicacion"
-                name="edit_ubicacion"
-                label="Ubicación"
-                options={[
-                  "Sector Infantil",
-                  "Estante Literatura General A",
-                  "Estante Ciencias B",
-                  "Mueble Enciclopedias",
-                  "Bodega CRA"
-                ]}
-                defaultValue={editFormData.ubicacion}
-                onChange={(val) => setEditFormData({ ...editFormData, ubicacion: val })}
-                placeholder="Seleccione la ubicación..."
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <SelectorHibrido
+              id="edit_ubicacion"
+              name="edit_ubicacion"
+              label="Ubicación"
+              options={[
+                "Sector Infantil",
+                "Estante Literatura General A",
+                "Estante Ciencias B",
+                "Mueble Enciclopedias",
+                "Bodega CRA"
+              ]}
+              value={editFormData.ubicacion}
+              onChange={(val) => setEditFormData({ ...editFormData, ubicacion: val })}
+              placeholder="Seleccione la ubicación..."
+            />
           </div>
 
           <div className="flex flex-col gap-2">

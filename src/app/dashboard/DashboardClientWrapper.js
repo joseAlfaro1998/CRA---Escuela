@@ -362,10 +362,10 @@ export function DashboardClientWrapper({
                       </div>
                       
                       <div className="flex items-center gap-3">
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase border shadow-sm ${
                           esAtrasado 
-                            ? 'bg-red-50 text-red-700 border-red-100' 
-                            : 'bg-orange-50 text-orange-700 border-orange-100'
+                            ? 'bg-red-50 text-red-700 border-red-200' 
+                            : 'bg-orange-50 text-orange-700 border-orange-200'
                         }`}>
                           {alerta.tipoAlerta}
                         </span>
@@ -815,15 +815,15 @@ export function DashboardClientWrapper({
               <p className="text-gray-500 font-mono font-medium">{socioModal.socio.rut || "RUT no disponible"}</p>
               
               <div className="flex items-center gap-2 mt-2">
-                <span className={`px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-wider ${
-                  socioModal.socio.tipo === 'Estudiante' ? 'bg-green-100 text-green-800' :
-                  socioModal.socio.tipo === 'Profesor' ? 'bg-purple-100 text-purple-800' :
-                  'bg-gray-200 text-gray-800'
+                <span className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm ${
+                  socioModal.socio.tipo === 'Estudiante' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                  socioModal.socio.tipo === 'Profesor' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+                  'bg-gray-50 text-gray-700 border-gray-200'
                 }`}>
                   {socioModal.socio.tipo || 'Desconocido'}
                 </span>
                 {(socioModal.socio.curso) && (
-                  <span className="px-4 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                  <span className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
                     {socioModal.socio.curso}
                   </span>
                 )}

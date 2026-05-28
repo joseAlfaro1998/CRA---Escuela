@@ -412,7 +412,7 @@ export default function ActivosPage() {
               </label>
               <select 
                 id="tipo"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full select-dark"
                 value={formData.tipo}
                 onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
                 required
@@ -497,7 +497,7 @@ export default function ActivosPage() {
               </label>
               <select
                 id="edit_tipo"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full select-dark"
                 value={editFormData.tipo}
                 onChange={(e) => setEditFormData({ ...editFormData, tipo: e.target.value })}
               >

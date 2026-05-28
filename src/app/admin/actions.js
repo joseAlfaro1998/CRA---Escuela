@@ -146,11 +146,11 @@ export async function listUsersForAdmin() {
     const email = perfil?.email ?? u?.email ?? null;
 
     return {
-      ...(perfil || {}),
       id,
       email,
-      rol: perfil?.rol ?? "estudiante",
-      estado: perfil?.estado ?? "activo",
+      nombre_completo: perfil?.nombre_completo || "Sin nombre",
+      rol: perfil?.rol || "bibliotecario",
+      estado: perfil?.estado || "activo",
     };
   });
 
@@ -168,19 +168,21 @@ export async function listUsersForAdmin() {
 
 export async function createUserWithAuth(formData) {
   // Crea un usuario nuevo:
-  // 1) valida datos (email/contraseña/rol)
+  // 1) valida datos (email/contraseña/rol/nombre_completo)
   // 2) confirma que el actor sea admin
-  // 3) crea el usuario en Auth con la Service Role Key
-  // 4) crea/actualiza el perfil en "perfiles"
+  // 3) crea el usuario en Auth usando signUp
+  // 4) El Trigger en base de datos se encarga de crear el perfil en "perfiles"
   const emailRaw = formData.get("email");
   const passwordRaw = formData.get("password");
   const rolRaw = formData.get("rol");
+  const nombreRaw = formData.get("nombre_completo");
 
   const email = typeof emailRaw === "string" ? emailRaw.trim().toLowerCase() : "";
   const password = typeof passwordRaw === "string" ? passwordRaw : "";
   const rol = typeof rolRaw === "string" ? rolRaw.trim() : "";
+  const nombre_completo = typeof nombreRaw === "string" ? nombreRaw.trim() : "";
 
-  if (!email || !password || !rol) {
+  if (!email || !password || !rol || !nombre_completo) {
     return { error: "Datos incompletos." };
   }
 
@@ -193,7 +195,7 @@ export async function createUserWithAuth(formData) {
     return { error: "La contraseña debe tener al menos 6 caracteres." };
   }
 
-  const allowedRoles = ["admin", "bibliotecario", "profesor", "estudiante"];
+  const allowedRoles = ["admin", "bibliotecario"];
   if (!allowedRoles.includes(rol)) {
     return { error: "Rol inválido." };
   }
@@ -222,12 +224,17 @@ export async function createUserWithAuth(formData) {
 
   const supabaseAdmin = adminClientRes.supabaseAdmin;
 
-  const { data: created, error: createError } =
-    await supabaseAdmin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-    });
+  const { data: created, error: createError } = await supabaseAdmin.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        nombre: nombre_completo,
+        nombre_completo: nombre_completo,
+        rol: rol
+      }
+    }
+  });
 
   if (createError || !created?.user?.id) {
     return { error: createError?.message ?? "No se pudo crear el usuario en Auth." };
@@ -235,24 +242,14 @@ export async function createUserWithAuth(formData) {
 
   const newUserId = String(created.user.id);
 
-  const perfilToUpsert = {
-    id: newUserId,
-    email,
-    rol,
-    estado: "activo",
-  };
-
-  const perfilRes = await upsertPerfilBestEffort(supabaseAdmin, perfilToUpsert);
-  if (!perfilRes.ok) {
-    return { error: perfilRes.error };
-  }
+  // NOTA: Eliminado el upsert a "perfiles". El Trigger en DB lo hace.
 
   await safeLogBitacora(supabase, {
     actor_id: actorData.user.id,
     accion: "crear_usuario",
     entidad: "perfiles",
     entidad_id: newUserId,
-    detalle: { email, rol },
+    detalle: { email, rol, nombre: nombre_completo },
   });
 
   return { success: "Usuario creado.", userId: newUserId };
@@ -306,4 +303,54 @@ export async function updateUserRole(formData) {
   });
 
   return { success: "Rol actualizado." };
+}
+
+export async function updateUserStatus(formData) {
+  const userId = formData.get("userId");
+  const estado = formData.get("estado");
+
+  if (!userId || !estado) {
+    return { error: "Datos incompletos." };
+  }
+
+  const supabase = await createClient();
+
+  const { data: actorData, error: actorError } = await supabase.auth.getUser();
+  if (actorError || !actorData?.user) {
+    return { error: "No autorizado." };
+  }
+
+  const { data: actorPerfil, error: actorPerfilError } = await supabase
+    .from("perfiles")
+    .select("rol")
+    .eq("id", actorData.user.id)
+    .single();
+
+  if (actorPerfilError || actorPerfil?.rol !== "admin") {
+    return { error: "No autorizado." };
+  }
+
+  const { data: targetBefore } = await supabase
+    .from("perfiles")
+    .select("estado")
+    .eq("id", userId)
+    .single();
+
+  const beforeEstado = targetBefore?.estado ?? null;
+
+  const { error } = await supabase.from("perfiles").update({ estado }).eq("id", userId);
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  await safeLogBitacora(supabase, {
+    actor_id: actorData.user.id,
+    accion: "cambio_estado",
+    entidad: "perfiles",
+    entidad_id: userId,
+    detalle: { de: beforeEstado, a: estado },
+  });
+
+  return { success: "Estado actualizado." };
 }

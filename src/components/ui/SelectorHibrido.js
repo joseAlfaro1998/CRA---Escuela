@@ -5,57 +5,73 @@ export function SelectorHibrido({
   name,
   label,
   options = [],
+  value,
   defaultValue = '',
   placeholder = 'Seleccione una opción',
   required = false,
   className = '',
   onChange
 }) {
-  const [isOther, setIsOther] = useState(false);
-  const [selectedValue, setSelectedValue] = useState(defaultValue);
-  const [otherValue, setOtherValue] = useState('');
+  // Inicializar estados correctamente en el primer render
+  const initialValue = value !== undefined ? value : defaultValue;
+  const initialIsOther = initialValue && !options.includes(initialValue) && initialValue !== '';
+
+  const [isOther, setIsOther] = useState(initialIsOther);
+  const [selectedValue, setSelectedValue] = useState(initialIsOther ? 'Otro' : (options.includes(initialValue) ? initialValue : ''));
+  const [otherValue, setOtherValue] = useState(initialIsOther ? initialValue : '');
   const inputRef = useRef(null);
 
+  // Determinar el valor actual de entrada
+  const incomingValue = value !== undefined ? value : defaultValue;
+  const prevIncoming = useRef(incomingValue);
+
   useEffect(() => {
-    if (defaultValue === '' || defaultValue === null || defaultValue === undefined) {
+    // Si no hay cambios desde el exterior o es el primer render con valores iguales, no hacemos nada
+    if (incomingValue === prevIncoming.current) return;
+    prevIncoming.current = incomingValue;
+
+    if (!incomingValue) {
       setIsOther(false);
       setSelectedValue('');
       setOtherValue('');
       return;
     }
 
-    if (options.includes(defaultValue)) {
+    if (options.includes(incomingValue)) {
       setIsOther(false);
-      setSelectedValue(defaultValue);
+      setSelectedValue(incomingValue);
       setOtherValue('');
       return;
     }
 
-    if (defaultValue && !options.includes(defaultValue) && defaultValue !== '') {
-      setIsOther(true);
-      setSelectedValue('Otro');
-      setOtherValue(defaultValue);
-    }
-  }, [defaultValue, options]);
+    // Si es un valor que no está en las opciones, activamos "Otro"
+    setIsOther(true);
+    setSelectedValue('Otro');
+    setOtherValue(incomingValue);
+  }, [incomingValue, options]);
 
   const handleSelectChange = (e) => {
-    const value = e.target.value;
-    setSelectedValue(value);
+    const val = e.target.value;
+    setSelectedValue(val);
     
-    if (value === 'Otro') {
+    if (val === 'Otro') {
       setIsOther(true);
+      setOtherValue('');
+      prevIncoming.current = ''; // Prevenir que el useEffect lo cierre
       if (onChange) onChange('');
     } else {
       setIsOther(false);
       setOtherValue('');
-      if (onChange) onChange(value);
+      prevIncoming.current = val;
+      if (onChange) onChange(val);
     }
   };
 
   const handleInputChange = (e) => {
-    const value = e.target.value;
-    setOtherValue(value);
-    if (onChange) onChange(value);
+    const val = e.target.value;
+    setOtherValue(val);
+    prevIncoming.current = val; // Prevenir reseteo
+    if (onChange) onChange(val);
   };
 
   return (
@@ -72,7 +88,7 @@ export function SelectorHibrido({
           value={selectedValue}
           onChange={handleSelectChange}
           required={required && !isOther}
-          className="w-full h-12 px-4 rounded-xl border border-gray-300 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition-shadow cursor-pointer font-medium"
+          className={`w-full font-medium select-dark ${className}`}
           aria-required={required}
           aria-live="polite"
         >
