@@ -89,10 +89,18 @@ export async function buscarLibroPorIsbnAction(isbn) {
     const queryOpenLibrary = async (isbnValue) => {
       const data = await safeFetchJson(`${apiUrl}?bibkeys=ISBN:${isbnValue}&format=json&jscmd=data`);
       const key = `ISBN:${isbnValue}`;
-      if (!data || !data[key]) return null;
-      const bookData = data[key];
-      const titulo = bookData.title || "";
-      const autores = bookData.authors ? bookData.authors.map((a) => a.name).join(", ") : "";
+      if (data && data[key]) {
+        const bookData = data[key];
+        const titulo = bookData.title || "";
+        const autores = bookData.authors ? bookData.authors.map((a) => a.name).join(", ") : "";
+        if (titulo || autores) return { titulo, autor: autores, fuente: "open_library" };
+      }
+
+      const searchData = await safeFetchJson(`https://openlibrary.org/search.json?isbn=${encodeURIComponent(isbnValue)}`);
+      const doc = searchData?.docs?.[0];
+      if (!doc) return null;
+      const titulo = doc.title || "";
+      const autores = Array.isArray(doc.author_name) ? doc.author_name.join(", ") : "";
       if (!titulo && !autores) return null;
       return { titulo, autor: autores, fuente: "open_library" };
     };
@@ -126,7 +134,11 @@ export async function buscarLibroPorIsbnAction(isbn) {
     }
 
     const queryGoogleBooks = async (isbnValue) => {
-      const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbnValue)}`;
+      const apiKeyRaw = process.env.GOOGLE_BOOKS_API_KEY;
+      const apiKey = String(apiKeyRaw ?? "").trim();
+      if (!apiKey) return null;
+
+      const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbnValue)}&key=${encodeURIComponent(apiKey)}`;
       const data = await safeFetchJson(url);
       const item = data?.items?.[0]?.volumeInfo;
       if (!item) return null;

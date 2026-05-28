@@ -10,6 +10,7 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
   const [error, setError] = useState("");
   const [isDetecting, setIsDetecting] = useState(false);
   const [scannerMode, setScannerMode] = useState("");
+  const [hasReader, setHasReader] = useState(false);
   const [isSecure, setIsSecure] = useState(true);
   const streamRef = useRef(null);
   const animationFrameRef = useRef(null);
@@ -53,42 +54,61 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
     setError("");
     setIsDetecting(true);
     setScannerMode("");
+    setHasReader(false);
     try {
+      const stream = await getStreamWithFallback();
+      streamRef.current = stream;
+      await applyBestEffortVideoConstraints(stream);
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play();
+      }
+
       const useNative = process.env.NEXT_PUBLIC_USE_NATIVE_BARCODE_DETECTOR === "true";
       const canUseBarcodeDetector = useNative && "BarcodeDetector" in window;
 
       if (canUseBarcodeDetector) {
-        const supportedFormats =
-          typeof window.BarcodeDetector.getSupportedFormats === "function"
-            ? await window.BarcodeDetector.getSupportedFormats()
-            : ["ean_13", "ean_8", "upc_a", "upc_e"];
+        try {
+          const supportedFormats =
+            typeof window.BarcodeDetector.getSupportedFormats === "function"
+              ? await window.BarcodeDetector.getSupportedFormats()
+              : ["ean_13", "ean_8", "upc_a", "upc_e"];
 
-        const desired = ["ean_13", "ean_8", "upc_a", "upc_e"];
-        const formats = desired.filter((f) => supportedFormats.includes(f));
-
-        if (formats.length > 0) {
-          barcodeDetectorRef.current = new window.BarcodeDetector({ formats });
-          setScannerMode("nativo");
-
-          const stream = await getStreamWithFallback();
-          streamRef.current = stream;
-          await applyBestEffortVideoConstraints(stream);
-          if (videoRef.current) {
-            videoRef.current.srcObject = stream;
-            await videoRef.current.play();
-            procesarFrames();
+          const desired = ["ean_13", "ean_8", "upc_a", "upc_e"];
+          const formats = desired.filter((f) => supportedFormats.includes(f));
+          if (formats.length > 0) {
+            barcodeDetectorRef.current = new window.BarcodeDetector({ formats });
           }
-          return;
+        } catch {
         }
       }
 
       if (!zxingReaderRef.current) {
         await iniciarZXingReader();
       }
-      if (zxingReaderRef.current) setScannerMode("zxing");
-      else setScannerMode("");
 
-      await iniciarEscaneoZXing();
+      const hasNative = Boolean(barcodeDetectorRef.current);
+      const hasZXing = Boolean(zxingReaderRef.current);
+      if (hasNative && hasZXing) setScannerMode("nativo+zxing");
+      else if (hasNative) setScannerMode("nativo");
+      else if (hasZXing) setScannerMode("zxing");
+      else setScannerMode("");
+      setHasReader(hasNative || hasZXing);
+      if (hasNative || hasZXing) setError("");
+
+      if (zxingReaderRef.current && videoRef.current) {
+        await iniciarEscaneoZXing(stream);
+      }
+
+      if (barcodeDetectorRef.current) {
+        procesarFrames();
+      }
+
+      if (!barcodeDetectorRef.current && !zxingReaderRef.current) {
+        setError("No se pudo iniciar el lector. Puede ingresar el ISBN manualmente o usar un escáner pistola.");
+        setIsDetecting(false);
+      }
     } catch (err) {
       console.error("Error al acceder a la cámara:", err);
       setError("No se pudo acceder a la cámara. Verifique los permisos.");
@@ -144,6 +164,7 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
       if (capabilities.focusMode?.length) advanced.push({ focusMode: "continuous" });
       if (capabilities.exposureMode?.length) advanced.push({ exposureMode: "continuous" });
       if (capabilities.whiteBalanceMode?.length) advanced.push({ whiteBalanceMode: "continuous" });
+      if (typeof capabilities.zoom?.max === "number") advanced.push({ zoom: capabilities.zoom.max });
 
       if (advanced.length > 0) {
         await track.applyConstraints({ advanced });
@@ -154,8 +175,19 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
 
   const iniciarZXingReader = async () => {
     try {
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      let BrowserReader = null;
+      try {
+        const mod = await import("@zxing/browser");
+        BrowserReader = mod.BrowserMultiFormatOneDReader || null;
+        if (!BrowserReader) BrowserReader = mod.BrowserMultiFormatReader || null;
+      } catch {
+        BrowserReader = null;
+      }
       const { BarcodeFormat, DecodeHintType } = await import("@zxing/library");
+      if (!BrowserReader) {
+        zxingReaderRef.current = null;
+        return;
+      }
 
       const hints = new Map();
       hints.set(DecodeHintType.POSSIBLE_FORMATS, [
@@ -165,9 +197,10 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
         BarcodeFormat.EAN_8,
       ]);
       hints.set(DecodeHintType.TRY_HARDER, true);
+      hints.set(DecodeHintType.ALSO_INVERTED, true);
 
-      const reader = new BrowserMultiFormatReader(hints, {
-        delayBetweenScanAttempts: 0,
+      const reader = new BrowserReader(hints, {
+        delayBetweenScanAttempts: 50,
         delayBetweenScanSuccess: 500,
         tryPlayVideoTimeout: 10000,
       });
@@ -178,17 +211,11 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
     }
   };
 
-  const iniciarEscaneoZXing = async () => {
+  const iniciarEscaneoZXing = async (stream) => {
     try {
       if (!zxingReaderRef.current || !videoRef.current) {
-        setError("Este dispositivo no soporta escaneo por cámara. Use un escáner pistola o Android/Chrome.");
-        setIsDetecting(false);
         return;
       }
-
-      const stream = await getStreamWithFallback();
-      streamRef.current = stream;
-      await applyBestEffortVideoConstraints(stream);
 
       const controls = await zxingReaderRef.current.decodeFromStream(
         stream,
@@ -211,14 +238,13 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
       zxingControlsRef.current = controls;
     } catch (err) {
       console.error("Error iniciando escaneo ZXing:", err);
-      setError("No se pudo iniciar el escáner. Verifique permisos de cámara.");
-      setIsDetecting(false);
     }
   };
 
   const detenerCamara = () => {
     setIsDetecting(false);
     setScannerMode("");
+    setHasReader(false);
     if (zxingControlsRef.current) {
       try {
         zxingControlsRef.current.stop();
@@ -340,9 +366,14 @@ export function ScannerCamara({ isOpen, onClose, onScan }) {
               <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-3/4 h-32 border-2 border-green-500 rounded-lg pointer-events-none" aria-hidden="true" />
               <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-3/4 h-0.5 bg-green-500/50 pointer-events-none" aria-hidden="true" />
             </div>
-            {isDetecting ? (
+            {isDetecting && hasReader ? (
               <div className="bg-emerald-50 border border-emerald-100 text-emerald-800 rounded-xl px-4 py-3 text-sm font-semibold text-center" aria-live="polite">
                 Detectando código{scannerMode ? ` (${scannerMode})` : ""}…
+              </div>
+            ) : null}
+            {!hasReader && isSecure ? (
+              <div className="bg-amber-50 border border-amber-100 text-amber-900 rounded-xl px-4 py-3 text-sm font-semibold text-center" aria-live="polite">
+                Cámara activa, pero no se pudo iniciar el lector.
               </div>
             ) : null}
             <p className="text-sm text-gray-500 text-center font-medium">
