@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
 import { createUserWithAuth, listUsersForAdmin, updateUserRole, updateUserStatus } from "./actions";
@@ -27,6 +28,7 @@ export default function AdminPage() {
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState("bibliotecario");
   const [isPending, startTransition] = useTransition();
+  const [selectedCard, setSelectedCard] = useState(null);
 
   const { role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
@@ -227,6 +229,8 @@ export default function AdminPage() {
     return `${s.slice(0, max - 1)}…`;
   };
 
+  const closeModal = () => setSelectedCard(null);
+
   const labelRol = (rol) => {
     const r = String(rol ?? "").trim();
     if (r === "admin") return "Admin";
@@ -319,7 +323,7 @@ export default function AdminPage() {
         </div>
 
         {tab === "usuarios" && (
-          <div className="p-4">
+          <div className="p-4 md:p-4 px-4 pb-24 md:pb-4">
             {canCreateUsers ? (
               <div className="mb-4 bg-gray-50 border border-gray-200 rounded-xl p-4">
                 <div className="font-bold text-gray-900 mb-3">Crear usuario</div>
@@ -402,228 +406,530 @@ export default function AdminPage() {
             ) : perfilesFiltrados.length === 0 ? (
               <div className="text-gray-500">No hay usuarios para mostrar.</div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead>
-                    <tr className="text-left text-gray-600 border-b border-gray-200">
-                      <th className="py-3 pr-4">Usuario</th>
-                      <th className="py-3 pr-4">Email</th>
-                      <th className="py-3 pr-4">Rol</th>
-                      <th className="py-3 pr-4">Estado</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {perfilesFiltrados.map((p) => {
-                      const userId = String(p?.id ?? "");
-                      const rol = String(p?.rol ?? "");
-                      const estado = String(p?.estado ?? "activo");
-                      const email = p?.email ? String(p.email) : "";
-                      const nombreCompleto = p?.nombre_completo ? String(p.nombre_completo) : "Sin nombre";
-                      const isCurrent = Boolean(currentUserId) && userId === currentUserId;
-                      return (
-                        <tr
-                          key={userId}
-                          className={`border-b border-gray-100 ${isCurrent ? "bg-blue-50/40" : ""}`}
-                        >
-                          <td className="py-3 pr-4">
-                            <div className="font-semibold text-gray-900 flex items-center gap-2">
-                              <span className="break-all">{nombreCompleto}</span>
-                              {isCurrent ? (
-                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-tight bg-blue-600 text-white shadow-sm">
-                                  Tú
-                                </span>
-                              ) : null}
-                            </div>
-                          </td>
-                          <td className="py-3 pr-4 text-gray-600">
-                            {email || "Sin email"}
-                          </td>
-                          <td className="py-3 pr-4">
-                            <div className="flex items-center gap-2 min-w-[220px]">
-                              <select
-                                className="w-full select-dark text-sm !h-10 !py-1 !px-3"
-                                value={String(draftRoles?.[userId] ?? rol)}
-                                onChange={(e) => handleRoleChange(userId, e.target.value)}
-                                disabled={isPending || !canEditRoles}
-                                aria-label={`Cambiar rol para ${email || "usuario"}`}
-                              >
-                                <option value="" disabled>
-                                  Seleccionar...
-                                </option>
-                                {ROLE_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
+              <>
+                <div className="overflow-x-auto hidden md:block">
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-gray-600 border-b border-gray-200">
+                        <th className="py-3 pr-4">Usuario</th>
+                        <th className="py-3 pr-4">Email</th>
+                        <th className="py-3 pr-4">Rol</th>
+                        <th className="py-3 pr-4">Estado</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {perfilesFiltrados.map((p) => {
+                        const userId = String(p?.id ?? "");
+                        const rol = String(p?.rol ?? "");
+                        const estado = String(p?.estado ?? "activo");
+                        const email = p?.email ? String(p.email) : "";
+                        const nombreCompleto = p?.nombre_completo ? String(p.nombre_completo) : "Sin nombre";
+                        const isCurrent = Boolean(currentUserId) && userId === currentUserId;
+                        return (
+                          <tr
+                            key={userId}
+                            className={`border-b border-gray-100 ${isCurrent ? "bg-blue-50/40" : ""}`}
+                          >
+                            <td className="py-3 pr-4">
+                              <div className="font-semibold text-gray-900 flex items-center gap-2">
+                                <span className="break-all">{nombreCompleto}</span>
+                                {isCurrent ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-tight bg-blue-600 text-white shadow-sm">
+                                    Tú
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4 text-gray-600">
+                              {email || "Sin email"}
+                            </td>
+                            <td className="py-3 pr-4">
+                              <div className="flex items-center gap-2 min-w-[220px]">
+                                <select
+                                  className="w-full select-dark text-sm !h-10 !py-1 !px-3"
+                                  value={String(draftRoles?.[userId] ?? rol)}
+                                  onChange={(e) => handleRoleChange(userId, e.target.value)}
+                                  disabled={isPending || !canEditRoles}
+                                  aria-label={`Cambiar rol para ${email || "usuario"}`}
+                                >
+                                  <option value="" disabled>
+                                    Seleccionar...
                                   </option>
-                                ))}
-                              </select>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
-                                disabled={
-                                  isPending ||
-                                  !canEditRoles ||
-                                  !String(draftRoles?.[userId] ?? "").trim() ||
-                                  String(draftRoles?.[userId]) === rol
-                                }
-                              >
-                                Aplicar
-                              </Button>
-                            </div>
-                          </td>
-                          <td className="py-3 pr-4">
-                            <div className="flex items-center gap-3">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
-                                  estado === "activo"
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    : "bg-red-50 text-red-700 border-red-200"
-                                }`}
-                              >
-                                {estado}
-                              </span>
-                              {!isCurrent && canEditRoles && (
-                                <button
+                                  {ROLE_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                                <Button
                                   type="button"
-                                  onClick={() => handleStatusToggle(userId, estado)}
-                                  disabled={isPending}
-                                  className={`text-sm font-semibold transition-colors ${
-                                    estado === "activo" 
-                                      ? "text-red-500 hover:text-red-700" 
-                                      : "text-emerald-500 hover:text-emerald-700"
+                                  size="sm"
+                                  onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
+                                  disabled={
+                                    isPending ||
+                                    !canEditRoles ||
+                                    !String(draftRoles?.[userId] ?? "").trim() ||
+                                    String(draftRoles?.[userId]) === rol
+                                  }
+                                >
+                                  Aplicar
+                                </Button>
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4">
+                              <div className="flex items-center gap-3">
+                                <span
+                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
+                                    estado === "activo"
+                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                      : "bg-red-50 text-red-700 border-red-200"
                                   }`}
                                 >
-                                  {estado === "activo" ? "Deshabilitar" : "Habilitar"}
-                                </button>
-                              )}
+                                  {estado}
+                                </span>
+                                {!isCurrent && canEditRoles && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStatusToggle(userId, estado)}
+                                    disabled={isPending}
+                                    className={`text-sm font-semibold transition-colors ${
+                                      estado === "activo" 
+                                        ? "text-red-500 hover:text-red-700" 
+                                        : "text-emerald-500 hover:text-emerald-700"
+                                    }`}
+                                  >
+                                    {estado === "activo" ? "Deshabilitar" : "Habilitar"}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="block md:hidden space-y-3">
+                  {perfilesFiltrados.map((p) => {
+                    const userId = String(p?.id ?? "");
+                    const rol = String(p?.rol ?? "");
+                    const estado = String(p?.estado ?? "activo");
+                    const email = p?.email ? String(p.email) : "";
+                    const nombreCompleto = p?.nombre_completo ? String(p.nombre_completo) : "Sin nombre";
+                    const isCurrent = Boolean(currentUserId) && userId === currentUserId;
+
+                    return (
+                        <div key={userId} className={`bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3 ${isCurrent ? "bg-blue-50/20" : ""}`}>
+                          <div 
+                            className="flex justify-between items-start gap-2 cursor-pointer"
+                            onClick={() => setSelectedCard({ type: 'usuario', data: p, isCurrent })}
+                          >
+                            <div>
+                              <div className="font-semibold text-gray-900 flex items-center gap-2">
+                                <span className="break-all">{nombreCompleto}</span>
+                                {isCurrent ? (
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-tight bg-blue-600 text-white shadow-sm">
+                                    Tú
+                                  </span>
+                                ) : null}
+                              </div>
+                              <div className="text-xs text-gray-500 mt-0.5 break-all">{email || "Sin email"}</div>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                            <span
+                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors shrink-0 ${
+                                estado === "activo"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-red-50 text-red-700 border-red-200"
+                              }`}
+                            >
+                              {estado}
+                            </span>
+                          </div>
+  
+                          <div className="grid grid-cols-2 gap-2 pt-2 border-t border-gray-100">
+                          <div className="col-span-2">
+                            <select
+                              className="w-full select-dark text-sm !h-10 !py-1 !px-3 rounded-lg border-gray-300 bg-white"
+                              value={String(draftRoles?.[userId] ?? rol)}
+                              onChange={(e) => handleRoleChange(userId, e.target.value)}
+                              disabled={isPending || !canEditRoles}
+                            >
+                              <option value="" disabled>Seleccionar...</option>
+                              {ROLE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>{opt.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          
+                          <Button
+                            type="button"
+                            className="w-full py-2 h-auto"
+                            onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
+                            disabled={
+                              isPending ||
+                              !canEditRoles ||
+                              !String(draftRoles?.[userId] ?? "").trim() ||
+                              String(draftRoles?.[userId]) === rol
+                            }
+                          >
+                            Aplicar
+                          </Button>
+
+                          {!isCurrent && canEditRoles ? (
+                            <Button
+                              type="button"
+                              variant={estado === "activo" ? "destructive" : "outline"}
+                              className={`w-full py-2 h-auto ${estado !== "activo" ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-700" : ""}`}
+                              onClick={() => handleStatusToggle(userId, estado)}
+                              disabled={isPending}
+                            >
+                              {estado === "activo" ? "Deshabilitar" : "Habilitar"}
+                            </Button>
+                          ) : (
+                             <div className="w-full"></div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         )}
 
         {tab === "bitacora" && (
-          <div className="p-4">
+          <div className="p-4 md:p-4 px-4 pb-24 md:pb-4">
             {bitacora.length === 0 ? (
               <div className="text-gray-500">
                 No hay registros disponibles.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 border-b border-gray-200">
-                    <tr className="text-left text-gray-600">
-                      <th className="py-3 px-4 font-semibold">Fecha</th>
-                      <th className="py-3 px-4 font-semibold">Acción</th>
-                      <th className="py-3 px-4 font-semibold">Entidad</th>
-                      <th className="py-3 px-4 font-semibold">Responsable</th>
-                      <th className="py-3 px-4 font-semibold">Detalle/Recurso</th>
-                      <th className="py-3 px-4 font-semibold">Observación</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {bitacora.map((b) => {
-                      const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}`);
-                      const fecha = b?.fecha ? new Date(b.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
-                      const accion = String(b?.accion ?? "—");
-                      const entidad = String(b?.entidad ?? "—");
-                      const responsable = b?.responsable ? String(b.responsable) : "—";
-                      const recursoAfectado = b?.recurso_afectado ? String(b.recurso_afectado) : "—";
-                      const motivo = b?.motivo ? String(b.motivo) : "—";
-                      
-                      return (
-                        <tr key={id} className="hover:bg-blue-50/50 transition-colors">
-                          <td className="py-3 px-4 whitespace-nowrap text-gray-500">{fecha}</td>
-                          <td className="py-3 px-4">{getActionBadge(accion)}</td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-gray-700">{entidad}</div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-gray-900">{responsable}</div>
-                          </td>
-                          <td className="py-3 px-4 text-gray-700">
-                            {recursoAfectado}
-                          </td>
-                          <td className="py-3 px-4 text-gray-700">
-                            {truncate(motivo, 160)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="overflow-x-auto hidden md:block">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr className="text-left text-gray-600">
+                        <th className="py-3 px-4 font-semibold">Fecha</th>
+                        <th className="py-3 px-4 font-semibold">Acción</th>
+                        <th className="py-3 px-4 font-semibold">Entidad</th>
+                        <th className="py-3 px-4 font-semibold">Responsable</th>
+                        <th className="py-3 px-4 font-semibold">Detalle/Recurso</th>
+                        <th className="py-3 px-4 font-semibold">Observación</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {bitacora.map((b) => {
+                        const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}`);
+                        const fecha = b?.fecha ? new Date(b.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
+                        const accion = String(b?.accion ?? "—");
+                        const entidad = String(b?.entidad ?? "—");
+                        const responsable = b?.responsable ? String(b.responsable) : "—";
+                        const recursoAfectado = b?.recurso_afectado ? String(b.recurso_afectado) : "—";
+                        const motivo = b?.motivo ? String(b.motivo) : "—";
+                        
+                        return (
+                          <tr key={id} className="hover:bg-blue-50/50 transition-colors">
+                            <td className="py-3 px-4 whitespace-nowrap text-gray-500">{fecha}</td>
+                            <td className="py-3 px-4">{getActionBadge(accion)}</td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-gray-700">{entidad}</div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-gray-900">{responsable}</div>
+                            </td>
+                            <td className="py-3 px-4 text-gray-700">
+                              {recursoAfectado}
+                            </td>
+                            <td className="py-3 px-4 text-gray-700">
+                              {truncate(motivo, 160)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="block md:hidden space-y-3">
+                  {bitacora.map((b) => {
+                    const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}`);
+                    const fecha = b?.fecha ? new Date(b.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
+                    const accion = String(b?.accion ?? "—");
+                    const responsable = b?.responsable ? String(b.responsable) : "—";
+                    const recursoAfectado = b?.recurso_afectado ? String(b.recurso_afectado) : "—";
+                    const motivo = b?.motivo ? String(b.motivo) : "—";
+                    
+                    return (
+                      <div 
+                        key={id} 
+                        className="bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-2 cursor-pointer active:bg-gray-50"
+                        onClick={() => setSelectedCard({ type: 'bitacora', data: b, id, fecha, accion, responsable, recursoAfectado, motivo })}
+                      >
+                        <div className="flex justify-between items-start gap-2 mb-1">
+                          {getActionBadge(accion)}
+                          <span className="text-xs font-medium text-gray-400 shrink-0">{fecha}</span>
+                        </div>
+                        <div>
+                          <div className="font-semibold text-gray-800 text-sm">{recursoAfectado}</div>
+                          <div className="text-sm text-gray-600 mt-1">{truncate(motivo, 160)}</div>
+                        </div>
+                        <div className="pt-2 border-t border-gray-50 mt-2">
+                          <span className="text-xs text-gray-400">Operado por: </span>
+                          <span className="text-xs font-medium text-gray-700">{responsable}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         )}
 
         {tab === "prestamos" && (
-          <div className="p-4">
+          <div className="p-4 md:p-4 px-4 pb-24 md:pb-4">
             {prestamosAdmin.length === 0 ? (
               <div className="text-gray-500">
                 No hay registros disponibles.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-gray-50 border-b border-gray-200">
-                    <tr className="text-left text-gray-600">
-                      <th className="py-3 px-4 font-semibold">Fecha de Inicio</th>
-                      <th className="py-3 px-4 font-semibold">Libro o Activo</th>
-                      <th className="py-3 px-4 font-semibold">Alumno / Socio</th>
-                      <th className="py-3 px-4 font-semibold">Curso</th>
-                      <th className="py-3 px-4 font-semibold">Encargado / Bibliotecario</th>
-                      <th className="py-3 px-4 font-semibold">Estado del Préstamo</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {prestamosAdmin.map((p) => {
-                      const id = String(p?.prestamo_id ?? Math.random());
-                      const fecha = p?.fecha ? new Date(p.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
-                      const recurso = p?.recurso_nombre ?? "—";
-                      const socio = p?.socio_nombre ?? "—";
-                      const curso = p?.socio_curso ?? "—";
-                      const responsable = p?.responsable ?? "—";
-                      const estado = String(p?.estado ?? "—");
+              <>
+                <div className="overflow-x-auto hidden md:block">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-gray-50 border-b border-gray-200">
+                      <tr className="text-left text-gray-600">
+                        <th className="py-3 px-4 font-semibold">Fecha de Inicio</th>
+                        <th className="py-3 px-4 font-semibold">Libro o Activo</th>
+                        <th className="py-3 px-4 font-semibold">Alumno / Socio</th>
+                        <th className="py-3 px-4 font-semibold">Curso</th>
+                        <th className="py-3 px-4 font-semibold">Encargado / Bibliotecario</th>
+                        <th className="py-3 px-4 font-semibold">Estado del Préstamo</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {prestamosAdmin.map((p) => {
+                        const id = String(p?.prestamo_id ?? Math.random());
+                        const fecha = p?.fecha ? new Date(p.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
+                        const recurso = p?.recurso_nombre ?? "—";
+                        const socio = p?.socio_nombre ?? "—";
+                        const curso = p?.socio_curso ?? "—";
+                        const responsable = p?.responsable ?? "—";
+                        const estado = String(p?.estado ?? "—");
 
-                      return (
-                        <tr key={id} className="hover:bg-blue-50/50 transition-colors">
-                          <td className="py-3 px-4 whitespace-nowrap text-gray-500">{fecha}</td>
-                          <td className="py-3 px-4 font-semibold text-gray-900">{recurso}</td>
-                          <td className="py-3 px-4 text-gray-700">{socio}</td>
-                          <td className="py-3 px-4 text-gray-700">{curso}</td>
-                          <td className="py-3 px-4 text-gray-700">{responsable}</td>
-                          <td className="py-3 px-4">
-                            <span
-                              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
-                                estado.toLowerCase() === "prestado" || estado.toLowerCase() === "activo"
-                                  ? "bg-blue-50 text-blue-700 border-blue-200"
-                                  : estado.toLowerCase() === "devuelto"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : estado.toLowerCase() === "atrasado"
-                                  ? "bg-red-50 text-red-700 border-red-200"
-                                  : "bg-gray-50 text-gray-700 border-gray-200"
-                              }`}
-                            >
-                              {estado}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                        return (
+                          <tr key={id} className="hover:bg-blue-50/50 transition-colors">
+                            <td className="py-3 px-4 whitespace-nowrap text-gray-500">{fecha}</td>
+                            <td className="py-3 px-4 font-semibold text-gray-900">{recurso}</td>
+                            <td className="py-3 px-4 text-gray-700">{socio}</td>
+                            <td className="py-3 px-4 text-gray-700">{curso}</td>
+                            <td className="py-3 px-4 text-gray-700">{responsable}</td>
+                            <td className="py-3 px-4">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
+                                  estado.toLowerCase() === "atrasado"
+                                    ? "bg-red-50 text-red-700 border-red-200"
+                                    : "bg-blue-50 text-blue-700 border-blue-200"
+                                }`}
+                              >
+                                {estado}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="block md:hidden space-y-3">
+                  {prestamosAdmin.map((p) => {
+                    const id = String(p?.prestamo_id ?? Math.random());
+                    const fecha = p?.fecha ? new Date(p.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
+                    const entrega = p?.fecha_devolucion_estimada ? new Date(p.fecha_devolucion_estimada).toLocaleDateString('es-CL') : fecha; 
+                    const recurso = p?.recurso_nombre ?? "—";
+                    const socio = p?.socio_nombre ?? "—";
+                    const curso = p?.socio_curso ?? "—";
+                    const responsable = p?.responsable ?? "—";
+                    const estado = String(p?.estado ?? "—");
+                    
+                    const isVencido = estado.toLowerCase() === "atrasado";
+
+                    return (
+                      <div 
+                        key={id} 
+                        className="bg-white text-gray-900 border border-gray-200 rounded-xl p-4 shadow-sm space-y-3 cursor-pointer active:bg-gray-50"
+                        onClick={() => setSelectedCard({ type: 'prestamo', data: p, id, fecha, entrega, recurso, socio, curso, responsable, estado, isVencido })}
+                      >
+                        <div className="flex justify-between items-start gap-2 border-b border-gray-100 pb-2">
+                          <div className="font-bold text-lg text-gray-900">{socio}</div>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-sm transition-colors shrink-0 ${
+                              isVencido
+                                ? "bg-red-50 text-red-700 border border-red-200"
+                                : "bg-blue-50 text-blue-700 border border-blue-200"
+                            }`}
+                          >
+                            {estado}
+                          </span>
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          <div className="flex flex-col">
+                            <span className="text-gray-500 text-xs uppercase tracking-wider font-semibold">Recurso</span>
+                            <span className="text-gray-900 font-medium">{recurso}</span>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="flex flex-col">
+                              <span className="text-gray-500 text-xs uppercase tracking-wider font-semibold">Curso</span>
+                              <span className="text-gray-700">{curso}</span>
+                            </div>
+                            <div className="flex flex-col">
+                              <span className="text-gray-500 text-xs uppercase tracking-wider font-semibold">Entrega</span>
+                              <span className={`font-medium ${isVencido ? 'text-red-600' : 'text-gray-700'}`}>{entrega}</span>
+                            </div>
+                          </div>
+                          <div className="flex flex-col pt-1 border-t border-gray-50 mt-1">
+                            <span className="text-gray-500 text-xs uppercase tracking-wider font-semibold">Responsable</span>
+                            <span className="text-gray-700">{responsable}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         )}
       </div>
+
+      {/* Modal / Dialog para mostrar detalles en móviles */}
+      <Modal 
+        isOpen={!!selectedCard} 
+        onClose={closeModal} 
+        title={
+          selectedCard?.type === 'usuario' ? 'Detalle de Usuario' :
+          selectedCard?.type === 'bitacora' ? 'Registro de Bitácora' :
+          selectedCard?.type === 'prestamo' ? 'Detalle de Préstamo' : 'Detalles'
+        }
+      >
+        <div className="space-y-4">
+          {selectedCard?.type === 'usuario' && (
+            <div className="space-y-4">
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Nombre Completo</div>
+                <div className="text-lg font-medium text-gray-900 flex items-center gap-2">
+                  {selectedCard.data.nombre_completo || "Sin nombre"}
+                  {selectedCard.isCurrent && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-tight bg-blue-600 text-white shadow-sm">
+                      Tú
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Correo Electrónico</div>
+                <div className="text-base text-gray-700 break-all">{selectedCard.data.email || "Sin email"}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Rol</div>
+                  <div className="text-base text-gray-700 capitalize">{selectedCard.data.rol}</div>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Estado</div>
+                  <div>
+                    <span
+                      className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
+                        selectedCard.data.estado === "activo"
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-red-50 text-red-700 border-red-200"
+                      }`}
+                    >
+                      {selectedCard.data.estado}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedCard?.type === 'bitacora' && (
+            <div className="space-y-5">
+              <div className="flex justify-between items-start gap-4">
+                <div className="text-sm font-medium text-gray-500">{selectedCard.fecha}</div>
+                {getActionBadge(selectedCard.accion)}
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Recurso Afectado</div>
+                <div className="text-base font-medium text-gray-900">{selectedCard.recursoAfectado}</div>
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Observación / Motivo</div>
+                <div className="text-base text-gray-700 bg-gray-50 p-3 rounded-lg border border-gray-100 whitespace-pre-wrap">
+                  {selectedCard.data.motivo || "Sin observación"}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4 pt-2 border-t border-gray-100">
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Entidad</div>
+                  <div className="text-base text-gray-700 capitalize">{selectedCard.data.entidad}</div>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Operado Por</div>
+                  <div className="text-base text-gray-900 font-medium">{selectedCard.responsable}</div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedCard?.type === 'prestamo' && (
+            <div className="space-y-5">
+              <div className="flex justify-between items-start gap-4">
+                <div className="text-sm font-medium text-gray-500">Inicio: {selectedCard.fecha}</div>
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-sm shrink-0 ${
+                    selectedCard.isVencido
+                      ? "bg-red-100 text-red-700 border border-red-200"
+                      : "bg-blue-100 text-blue-700 border border-blue-200"
+                  }`}
+                >
+                  {selectedCard.estado}
+                </span>
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Recurso</div>
+                <div className="text-lg font-medium text-gray-900">{selectedCard.recurso}</div>
+              </div>
+              
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Alumno / Socio</div>
+                  <div className="text-base text-gray-900">{selectedCard.socio}</div>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Curso</div>
+                  <div className="text-base text-gray-900">{selectedCard.curso}</div>
+                </div>
+              </div>
+
+              <div>
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Fecha Estimada de Entrega</div>
+                <div className={`text-base font-medium ${selectedCard.isVencido ? 'text-red-600' : 'text-gray-900'}`}>
+                  {selectedCard.entrega}
+                  {selectedCard.isVencido && <span className="ml-2 text-xs bg-red-50 text-red-600 px-2 py-0.5 rounded-full border border-red-200">Atrasado</span>}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-gray-100">
+                <div className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">Encargado / Bibliotecario</div>
+                <div className="text-base text-gray-900">{selectedCard.responsable}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 }
