@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { UserPlus, Users, Search } from "lucide-react";
+import { UserPlus, Users, Search, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -20,6 +20,16 @@ export default function SociosPage() {
   const [socios, setSocios] = useState([]);
   const [sociosFiltrados, setSociosFiltrados] = useState([]);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editModal, setEditModal] = useState({ isOpen: false, socio: null });
+  const [editBaseline, setEditBaseline] = useState(null);
+  const [editFormData, setEditFormData] = useState({
+    id: "",
+    rut: "",
+    nombre_completo: "",
+    tipo: "Estudiante",
+    curso: "",
+  });
+  const [isEditSaving, setIsEditSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   
@@ -30,6 +40,8 @@ export default function SociosPage() {
     tipo: "Estudiante",
     curso: "" 
   });
+
+  const normalizeText = (value) => String(value ?? "").trim();
 
   useEffect(() => {
     if (!authLoading && user) {
@@ -120,6 +132,95 @@ export default function SociosPage() {
     }
   };
 
+  const openEdit = (socio) => {
+    // Abre el modal de edición y toma una "foto" del estado original
+    // para saber si el usuario realmente cambió algo.
+    setEditBaseline({
+      id: String(socio?.id ?? ""),
+      rut: normalizeText(socio?.rut),
+      nombre_completo: normalizeText(socio?.nombre_completo),
+      tipo: normalizeText(socio?.tipo),
+      curso: normalizeText(socio?.curso),
+    });
+
+    setEditFormData({
+      id: String(socio?.id ?? ""),
+      rut: String(socio?.rut ?? ""),
+      nombre_completo: String(socio?.nombre_completo ?? ""),
+      tipo: String(socio?.tipo ?? "Estudiante"),
+      curso: String(socio?.curso ?? ""),
+    });
+
+    setEditModal({ isOpen: true, socio });
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+
+    // Nota: el RUT se mantiene solo lectura porque suele usarse como identificador
+    // y cambiarlo puede romper referencias en préstamos/historial.
+    const id = String(editFormData.id ?? "").trim();
+    const nombre = normalizeText(editFormData.nombre_completo);
+    const tipo = normalizeText(editFormData.tipo);
+    const curso = normalizeText(editFormData.curso);
+
+    if (!id) {
+      toast.error("No se pudo editar", { description: "Falta el ID del socio." });
+      return;
+    }
+
+    if (!nombre) {
+      toast.error("Campo obligatorio", { description: "El nombre completo es obligatorio." });
+      return;
+    }
+
+    if (!["Estudiante", "Profesor"].includes(tipo)) {
+      toast.error("Tipo inválido", { description: "Selecciona Estudiante o Profesor." });
+      return;
+    }
+
+    const loadingToast = toast.loading("Guardando cambios...");
+    setIsEditSaving(true);
+    try {
+      await sociosService.editarSocio({
+        id,
+        nombre_completo: nombre,
+        tipo,
+        curso,
+      });
+
+      toast.success("Socio actualizado.", { id: loadingToast });
+      setEditModal({ isOpen: false, socio: null });
+      setEditBaseline(null);
+      await cargarSocios();
+    } catch (error) {
+      toast.error("No se pudo actualizar el socio.", {
+        id: loadingToast,
+        description: error.message || "Error al guardar cambios.",
+      });
+    } finally {
+      setIsEditSaving(false);
+    }
+  };
+
+  const hasEditChanges = (() => {
+    // Detecta cambios reales para no guardar "lo mismo" y evitar clicks innecesarios.
+    if (!editBaseline || !editModal.isOpen) return false;
+    return (
+      String(editFormData.id ?? "") !== editBaseline.id ||
+      normalizeText(editFormData.rut) !== editBaseline.rut ||
+      normalizeText(editFormData.nombre_completo) !== editBaseline.nombre_completo ||
+      normalizeText(editFormData.tipo) !== editBaseline.tipo ||
+      normalizeText(editFormData.curso) !== editBaseline.curso
+    );
+  })();
+
+  const isEditSaveDisabled =
+    isEditSaving ||
+    !hasEditChanges ||
+    !normalizeText(editFormData.nombre_completo) ||
+    !["Estudiante", "Profesor"].includes(normalizeText(editFormData.tipo));
+
   return (
     <div className="flex flex-col gap-6">
       {/* Cabecera y buscador */}
@@ -177,7 +278,18 @@ export default function SociosPage() {
             sociosFiltrados.map((socio) => (
               <div key={socio.id} className="p-4 flex flex-col gap-2 hover:bg-gray-50 active:bg-gray-100 transition-colors">
                 <div className="flex justify-between items-start">
-                  <span className="font-bold text-gray-900 text-lg leading-tight">{socio.nombre_completo}</span>
+                  <div className="flex items-start gap-2">
+                    <span className="font-bold text-gray-900 text-lg leading-tight">{socio.nombre_completo}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openEdit(socio)}
+                    className="h-10 w-10 inline-flex items-center justify-center rounded-full text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                    aria-label="Editar socio"
+                    title="Editar"
+                  >
+                    <Pencil size={18} />
+                  </button>
                   <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
                     socio.tipo === 'Estudiante' ? 'bg-green-100 text-green-800' :
                     socio.tipo === 'Profesor' ? 'bg-purple-100 text-purple-800' :
@@ -206,18 +318,19 @@ export default function SociosPage() {
                 <th scope="col" className="px-6 py-4 font-bold">Nombre Completo</th>
                 <th scope="col" className="px-6 py-4 font-bold">Tipo</th>
                 <th scope="col" className="px-6 py-4 font-bold">Curso/Depto</th>
+                <th scope="col" className="px-6 py-4 font-bold text-center">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
               {isLoading ? (
                 <tr>
-                  <td colSpan="4" className="p-0">
+                  <td colSpan="5" className="p-0">
                     <TableSkeleton rows={5} />
                   </td>
                 </tr>
               ) : sociosFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
+                  <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
                     No se encontraron socios registrados.
                   </td>
                 </tr>
@@ -236,6 +349,19 @@ export default function SociosPage() {
                       </span>
                     </td>
                     <td className="px-6 py-4 text-gray-700">{socio.curso || "-"}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-center">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEdit(socio)}
+                          className="text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-full h-10 w-10 p-0"
+                          title="Editar"
+                        >
+                          <Pencil size={20} />
+                        </Button>
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
@@ -286,7 +412,7 @@ export default function SociosPage() {
               </label>
               <select 
                 id="tipo"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full select-dark"
                 value={formData.tipo}
                 onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
                 required
@@ -320,6 +446,94 @@ export default function SociosPage() {
             </Button>
             <Button type="submit" className="flex-1">
               Guardar Socio
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        isOpen={editModal.isOpen}
+        onClose={() => {
+          setEditModal({ isOpen: false, socio: null });
+          setEditBaseline(null);
+        }}
+        title="Editar Socio"
+        showCloseButton={false}
+      >
+        <form onSubmit={handleEditSubmit} className="flex flex-col gap-5">
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_rut" className="font-bold text-gray-700 text-lg">
+              RUT
+            </label>
+            <Input
+              id="edit_rut"
+              value={editFormData.rut}
+              disabled
+              placeholder="—"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_nombre_completo" className="font-bold text-gray-700 text-lg">
+              Nombre Completo
+            </label>
+            <Input
+              id="edit_nombre_completo"
+              value={editFormData.nombre_completo}
+              onChange={(e) => setEditFormData({ ...editFormData, nombre_completo: e.target.value })}
+              required
+              placeholder="Ej. Juan Pérez"
+              disabled={isEditSaving}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="edit_tipo" className="font-bold text-gray-700 text-lg">
+                Tipo de Socio
+              </label>
+              <select
+                id="edit_tipo"
+                className="w-full select-dark"
+                value={editFormData.tipo}
+                onChange={(e) => setEditFormData({ ...editFormData, tipo: e.target.value })}
+                required
+                disabled={isEditSaving}
+              >
+                <option value="Estudiante">Estudiante</option>
+                <option value="Profesor">Profesor</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="edit_curso" className="font-bold text-gray-700 text-lg">
+                Curso / Departamento
+              </label>
+              <Input
+                id="edit_curso"
+                value={editFormData.curso}
+                onChange={(e) => setEditFormData({ ...editFormData, curso: e.target.value })}
+                placeholder="Ej. 7mo Básico o Depto. Ciencias"
+                disabled={isEditSaving}
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-4 mt-4">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setEditModal({ isOpen: false, socio: null });
+                setEditBaseline(null);
+              }}
+              className="flex-1"
+              disabled={isEditSaving}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" className="flex-1" disabled={isEditSaveDisabled}>
+              Guardar Cambios
             </Button>
           </div>
         </form>

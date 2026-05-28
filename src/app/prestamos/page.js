@@ -1,18 +1,20 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen, SlidersHorizontal, Check } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { TableSkeleton } from "@/components/ui/TableSkeleton";
+import { SelectorHibrido } from "@/components/ui/SelectorHibrido";
 import { useAuth } from "@/context/AuthContext";
 import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
 import { sociosService } from "@/services/sociosService";
 import { normalizeString, formatRut } from "@/utils/helpers";
+import { devolverPrestamoAction, devolverActivoAction } from "./actions";
 
 // INTENCIÓN: Vista de Préstamos para realizar transacciones y ver libros prestados.
 // POR QUÉ: Es el corazón del sistema. Priorizamos feedback visual claro al tener éxito 
@@ -31,6 +33,9 @@ export default function PrestamosPage() {
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filtroTipoRecurso, setFiltroTipoRecurso] = useState("Todos"); // "Todos", "Libros", "Equipos"
+  const [filtroTipoSocio, setFiltroTipoSocio] = useState("Todos"); // "Todos", "Profesor", "Estudiante"
+  const [isSocioFilterOpen, setIsSocioFilterOpen] = useState(false);
+  const socioFilterRef = useRef(null);
 
   const [devolucionModal, setDevolucionModal] = useState({
     isOpen: false,
@@ -71,6 +76,65 @@ export default function PrestamosPage() {
       cargarDatos();
     }
   }, [authLoading, user]);
+
+  // Si el modal se cierra, también cerramos el menú de filtro de socios.
+  useEffect(() => {
+    if (!isModalOpen) {
+      setIsSocioFilterOpen(false);
+    }
+  }, [isModalOpen]);
+
+  // Cierra el menú de filtro cuando se hace click fuera del botón/menú.
+  useEffect(() => {
+    if (!isSocioFilterOpen) return;
+
+    const onPointerDown = (e) => {
+      const el = socioFilterRef.current;
+      if (!el) return;
+      if (el.contains(e.target)) return;
+      setIsSocioFilterOpen(false);
+    };
+
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [isSocioFilterOpen]);
+
+  // Lista de socios filtrada por tipo y ordenada alfabéticamente (para buscar más rápido).
+  const sociosFiltradosOrdenados = useMemo(() => {
+    const term = String(filtroTipoSocio || "").trim().toLowerCase();
+    const collator = new Intl.Collator("es", { sensitivity: "base", numeric: true });
+
+    const filtered = (socios || []).filter((s) => {
+      const tipo = String(s?.tipo ?? "").trim().toLowerCase();
+      if (!term || term === "todos") return true;
+      return tipo === term;
+    });
+
+    return filtered.sort((a, b) => {
+      const an = String(a?.nombre_completo ?? "").trim();
+      const bn = String(b?.nombre_completo ?? "").trim();
+      if (an && bn) return collator.compare(an, bn);
+      if (an) return -1;
+      if (bn) return 1;
+      return collator.compare(String(a?.rut ?? ""), String(b?.rut ?? ""));
+    });
+  }, [socios, filtroTipoSocio]);
+
+  // Ajusta el texto del placeholder para dejar claro qué filtro está activo.
+  const socioPlaceholder = useMemo(() => {
+    if (filtroTipoSocio === "Profesor") return "-- Buscar y seleccionar socio (Profesores) --";
+    if (filtroTipoSocio === "Estudiante") return "-- Buscar y seleccionar socio (Alumnos) --";
+    return "-- Buscar y seleccionar socio --";
+  }, [filtroTipoSocio]);
+
+  // Si el usuario cambia el filtro y el socio seleccionado ya no calza, limpiamos la selección.
+  useEffect(() => {
+    if (!formData?.socio_id) return;
+    const exists = sociosFiltradosOrdenados.some((s) => String(s?.id ?? "") === String(formData.socio_id));
+    if (!exists) {
+      setFormData((prev) => ({ ...prev, socio_id: "" }));
+    }
+  }, [filtroTipoSocio, sociosFiltradosOrdenados]);
 
   const cargarDatos = async () => {
     setIsLoading(true);
@@ -186,7 +250,7 @@ export default function PrestamosPage() {
     try {
       if (devolucionModal.esEquipo) {
         const estadoFinal = devolucionModal.presentaDanos ? "En Mantención" : "Disponible";
-        await prestamosService.devolverActivo(
+        await devolverActivoAction(
           devolucionModal.prestamoId,
           devolucionModal.activoId,
           estadoFinal
@@ -199,7 +263,7 @@ export default function PrestamosPage() {
             : "El equipo está disponible nuevamente.",
         });
       } else {
-        await prestamosService.devolverPrestamo(
+        await devolverPrestamoAction(
           devolucionModal.prestamoId, 
           devolucionModal.libroId, 
           devolucionModal.observaciones,
@@ -715,15 +779,64 @@ export default function PrestamosPage() {
             <label htmlFor="socio_id" className="font-bold text-gray-700 text-lg">
               Seleccionar Socio (Alumno/Profesor)
             </label>
+              <div className="flex items-center justify-end mb-2">
+                <div className="relative" ref={socioFilterRef}>
+                  <button
+                    type="button"
+                    onClick={() => setIsSocioFilterOpen((v) => !v)}
+                    className="relative inline-flex items-center justify-center h-10 w-10 rounded-lg border border-gray-300 bg-white text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    aria-label="Filtrar socios"
+                    aria-haspopup="menu"
+                    aria-expanded={isSocioFilterOpen}
+                  >
+                    <SlidersHorizontal size={18} />
+                    {filtroTipoSocio !== "Todos" ? (
+                      <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-blue-600 ring-2 ring-white" />
+                    ) : null}
+                  </button>
+
+                  {isSocioFilterOpen ? (
+                    <div
+                      role="menu"
+                      className="absolute right-0 mt-2 w-56 rounded-xl border border-gray-200 bg-white shadow-lg overflow-hidden z-50"
+                    >
+                      {[
+                        { value: "Todos", label: "Todos" },
+                        { value: "Profesor", label: "Profesores" },
+                        { value: "Estudiante", label: "Alumnos" },
+                      ].map((opt) => {
+                        const isSelected = filtroTipoSocio === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setFiltroTipoSocio(opt.value);
+                              setIsSocioFilterOpen(false);
+                            }}
+                            className={`w-full flex items-center justify-between px-4 py-3 text-left text-sm font-semibold ${
+                              isSelected ? "bg-blue-50 text-blue-800" : "text-gray-800 hover:bg-gray-50"
+                            }`}
+                          >
+                            <span>{opt.label}</span>
+                            {isSelected ? <Check size={18} /> : null}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
               <select 
                 id="socio_id"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full select-dark"
                 value={formData.socio_id}
                 onChange={(e) => setFormData({ ...formData, socio_id: e.target.value })}
                 required
               >
-                <option value="">-- Buscar y seleccionar socio --</option>
-                {socios.map(socio => (
+                <option value="">{socioPlaceholder}</option>
+                {sociosFiltradosOrdenados.map(socio => (
                   <option key={socio.id} value={socio.id}>
                     {socio.rut} - {socio.nombre_completo} ({socio.tipo})
                   </option>
@@ -739,8 +852,8 @@ export default function PrestamosPage() {
               </label>
               <select 
                 id="libro_id"
-                className={`flex h-12 w-full rounded-md border bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:border-transparent ${
-                  sinStock ? 'border-red-500 focus:ring-red-500' : 'border-gray-300 focus:ring-blue-500'
+                className={`w-full select-dark ${
+                  sinStock ? 'border-red-500 focus:ring-red-500' : ''
                 }`}
                 value={formData.libro_id}
                 onChange={(e) => setFormData({ ...formData, libro_id: e.target.value, cantidad: 1 })}
@@ -790,7 +903,7 @@ export default function PrestamosPage() {
               </label>
               <select 
                 id="activo_id"
-                className="flex h-12 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full select-dark"
                 value={formData.activo_id}
                 onChange={(e) => setFormData({ ...formData, activo_id: e.target.value })}
                 required={formData.tipo_recurso === "Equipo"}
@@ -827,9 +940,10 @@ export default function PrestamosPage() {
               <label htmlFor="fecha_devolucion" className="font-bold text-gray-700 text-lg">
                 Fecha de Devolución Sugerida
               </label>
-              <Input 
+              <input 
                 id="fecha_devolucion"
                 type="date"
+                className="w-full input-date-dark"
                 value={formData.fecha_devolucion_estimada}
                 onChange={(e) => setFormData({ ...formData, fecha_devolucion_estimada: e.target.value })}
                 required 
@@ -939,14 +1053,31 @@ export default function PrestamosPage() {
             <label htmlFor="observaciones" className="font-bold text-gray-700 text-lg">
               Observaciones {devolucionModal.presentaDanos ? <span className="text-red-500">(Obligatorio)</span> : '(Opcional)'}
             </label>
-            <Input
-              id="observaciones"
-              type="text"
-              placeholder={devolucionModal.presentaDanos ? "Describa detalladamente el daño o motivo de mantención..." : "Ej: Libro devuelto en buen estado, hojas dobladas, etc."}
-              value={devolucionModal.observaciones}
-              onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
-              required={devolucionModal.presentaDanos}
-            />
+            {devolucionModal.presentaDanos ? (
+              <SelectorHibrido
+                id="observaciones"
+                name="observaciones"
+                options={[
+                  "Libro con desgaste leve",
+                  "Portada/Lomo dañado",
+                  "Hojas sueltas o rayadas",
+                  "Libro mojado/manchado"
+                ]}
+                defaultValue={devolucionModal.observaciones}
+                onChange={(val) => setDevolucionModal({ ...devolucionModal, observaciones: val })}
+                required={true}
+                placeholder="Seleccione el tipo de daño..."
+              />
+            ) : (
+              <Input
+                id="observaciones"
+                type="text"
+                placeholder="Ej: Libro devuelto en buen estado, hojas dobladas, etc."
+                value={devolucionModal.observaciones}
+                onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
+                required={false}
+              />
+            )}
             <p className="text-sm text-gray-500">
               {devolucionModal.presentaDanos 
                 ? "El detalle del daño es crucial para el seguimiento de mantención."

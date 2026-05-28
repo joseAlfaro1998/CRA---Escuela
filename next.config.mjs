@@ -20,6 +20,9 @@ const nextConfig = {
   turbopack: {
     root: __dirname,
   },
+  images: {
+    unoptimized: true,
+  },
 };
 
 export default withPWA(nextConfig);

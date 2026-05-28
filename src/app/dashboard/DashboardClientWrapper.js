@@ -9,12 +9,14 @@ import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { SelectorHibrido } from "@/components/ui/SelectorHibrido";
 import { InstallPWA } from "@/components/ui/InstallPWA";
 import { toast } from "sonner";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
 import { sociosService } from "@/services/sociosService";
 import { useRouter } from "next/navigation";
+import { darDeBajaLibroAction } from "./actions";
 
 export function DashboardClientWrapper({ 
   resumenInventario, 
@@ -113,7 +115,7 @@ export function DashboardClientWrapper({
 
     const loadingToast = toast.loading("Procesando baja del libro...");
     try {
-      await librosService.darDeBajaLibro(
+      await darDeBajaLibroAction(
         bajaLibroModal.libro.id,
         bajaLibroModal.cantidad,
         bajaLibroModal.motivo
@@ -128,8 +130,6 @@ export function DashboardClientWrapper({
       setBajaLibroModal({ isOpen: false, libro: null, cantidad: 1, motivo: "" });
       setShowTallerList(false);
       
-      // Refresco de datos del servidor para actualizar KPIs del dashboard
-      router.refresh();
     } catch (error) {
       toast.error("Error al procesar baja", {
         id: loadingToast,
@@ -362,10 +362,10 @@ export function DashboardClientWrapper({
                       </div>
                       
                       <div className="flex items-center gap-3">
-                        <span className={`px-3 py-1 rounded-full text-[10px] font-black tracking-widest uppercase border ${
+                        <span className={`px-3 py-1 rounded-full text-[10px] font-bold tracking-wider uppercase border shadow-sm ${
                           esAtrasado 
-                            ? 'bg-red-50 text-red-700 border-red-100' 
-                            : 'bg-orange-50 text-orange-700 border-orange-100'
+                            ? 'bg-red-50 text-red-700 border-red-200' 
+                            : 'bg-orange-50 text-orange-700 border-orange-200'
                         }`}>
                           {alerta.tipoAlerta}
                         </span>
@@ -615,15 +615,19 @@ export function DashboardClientWrapper({
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="motivoBajaLibro" className="font-bold text-gray-700 text-lg">
-                  Motivo de la baja
-                </label>
-                <Input
+                <SelectorHibrido
                   id="motivoBajaLibro"
-                  value={bajaLibroModal.motivo}
-                  onChange={(e) => setBajaLibroModal({ ...bajaLibroModal, motivo: e.target.value })}
+                  name="motivoBajaLibro"
+                  label="Motivo de la baja"
+                  options={[
+                    "Daño irreversible (Humedad/Rotura)",
+                    "Pérdida / No devuelto",
+                    "Desactualización pedagógica"
+                  ]}
+                  defaultValue={bajaLibroModal.motivo}
+                  onChange={(val) => setBajaLibroModal({ ...bajaLibroModal, motivo: val })}
                   required
-                  placeholder="Ej. Daño irreparable, extravío, descarte..."
+                  placeholder="Seleccione el motivo"
                 />
               </div>
             </div>
@@ -811,15 +815,15 @@ export function DashboardClientWrapper({
               <p className="text-gray-500 font-mono font-medium">{socioModal.socio.rut || "RUT no disponible"}</p>
               
               <div className="flex items-center gap-2 mt-2">
-                <span className={`px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-wider ${
-                  socioModal.socio.tipo === 'Estudiante' ? 'bg-green-100 text-green-800' :
-                  socioModal.socio.tipo === 'Profesor' ? 'bg-purple-100 text-purple-800' :
-                  'bg-gray-200 text-gray-800'
+                <span className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm ${
+                  socioModal.socio.tipo === 'Estudiante' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' :
+                  socioModal.socio.tipo === 'Profesor' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+                  'bg-gray-50 text-gray-700 border-gray-200'
                 }`}>
                   {socioModal.socio.tipo || 'Desconocido'}
                 </span>
                 {(socioModal.socio.curso) && (
-                  <span className="px-4 py-1.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                  <span className="px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200 shadow-sm">
                     {socioModal.socio.curso}
                   </span>
                 )}

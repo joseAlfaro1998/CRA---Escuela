@@ -35,6 +35,9 @@ export default function Navbar() {
   // Si no hay usuario logueado, no renderizamos menú
   if (!user) return null;
 
+  // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
+  const canSeeAdminPanel = role === "admin";
+
   const links = [
     { href: "/dashboard", label: "Inicio" },
     { href: "/prestamos", label: "Préstamos" },
@@ -65,8 +68,8 @@ export default function Navbar() {
           );
         })}
         
-        {/* Solo visible para administradores */}
-        {role === "admin" && (
+        {/* Visible para administradores y bibliotecaria/o */}
+        {canSeeAdminPanel && (
           <li>
             <Link 
               href="/admin" 

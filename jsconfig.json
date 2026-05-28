@@ -3,6 +3,10 @@
     "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
-    }
+    },
+    "types": []
+  },
+  "typeAcquisition": {
+    "enable": false
   }
 }

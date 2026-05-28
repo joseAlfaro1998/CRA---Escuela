@@ -14,6 +14,9 @@ export default function BottomNav() {
 
   if (pathname === "/login" || loading || !user) return null;
 
+  // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
+  const canSeeAdminPanel = role === "admin";
+
   const links = [
     { href: "/dashboard", label: "Inicio", icon: Home },
     { href: "/inventario", label: "Libros", icon: BookOpen },
@@ -78,7 +81,7 @@ export default function BottomNav() {
             </div>
             
             <ul className="flex flex-col gap-2">
-              {role === "admin" && (
+              {canSeeAdminPanel && (
                 <li>
                   <Link 
                     href="/admin" 

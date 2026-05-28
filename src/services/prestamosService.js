@@ -38,19 +38,23 @@ export const prestamosService = {
   },
 
   /**
-   * Registra un nuevo préstamo usando una función RPC en la base de datos.
-   * Esto asegura que la operación sea transaccional (valida stock y descuenta en un solo paso).
+   * Registra un nuevo préstamo usando la función RPC realizar_prestamo.
+   * Esta función es el punto de entrada unificado para libros y equipos.
    */
   async registrarPrestamo(prestamo) {
-    const { error } = await clientSupabase.rpc('realizar_prestamo_con_cantidad', {
-      p_libro_id: prestamo.libro_id,
+    const sesion = await this.obtenerSesionActual();
+    const actorId = sesion?.data?.session?.user?.id || null;
+
+    const { error } = await clientSupabase.rpc('realizar_prestamo', {
       p_socio_id: prestamo.socio_id,
-      p_fecha_devolucion: prestamo.fecha_devolucion_estimada,
-      p_cantidad: parseInt(prestamo.cantidad)
+      p_libro_id: prestamo.libro_id || null,
+      p_activo_id: prestamo.activo_id || null,
+      p_fecha_devolucion_estimada: prestamo.fecha_devolucion_estimada,
+      p_actor_id: actorId
     });
 
     if (error) {
-      console.error("Error en RPC realizar_prestamo_con_cantidad:", error);
+      console.error("Error en RPC realizar_prestamo:", error);
       
       // Manejo específico del error de stock lanzado por RAISE EXCEPTION en Postgres
       if (error.message.includes("No hay stock")) {
@@ -61,6 +65,19 @@ export const prestamosService = {
     }
 
     return true;
+  },
+
+  /**
+   * Registra un préstamo de activo (equipo). 
+   * Ahora redirige a registrarPrestamo para usar el RPC unificado.
+   */
+  async prestarActivo(activoId, socioId, fechaDevolucion, observaciones = "") {
+    return await this.registrarPrestamo({
+      activo_id: activoId,
+      socio_id: socioId,
+      fecha_devolucion_estimada: fechaDevolucion,
+      observaciones // Nota: Si el nuevo RPC no recibe observaciones, esto se ignorará
+    });
   },
 
   /**
@@ -114,25 +131,6 @@ export const prestamosService = {
       // Aseguramos que dias_atraso sea numérico
       dias_atraso: parseInt(item.dias_atraso) || 0
     }));
-  },
-
-  /**
-   * Registra un préstamo de activo (equipo) usando la función RPC prestar_activo.
-   */
-  async prestarActivo(activoId, socioId, fechaDevolucion, observaciones = "") {
-    const { error } = await clientSupabase.rpc('prestar_activo', {
-      p_activo_id: activoId,
-      p_socio_id: socioId,
-      p_fecha_devolucion: fechaDevolucion,
-      p_observaciones: observaciones
-    });
-
-    if (error) {
-      console.error("Error en RPC prestar_activo:", error);
-      throw new Error(error.message || "Error al procesar el préstamo de equipo en el servidor");
-    }
-
-    return true;
   },
 
   /**
