@@ -602,13 +602,9 @@ export default function AdminPage() {
                           <td className="py-3 px-4">
                             <span
                               className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
-                                estado.toLowerCase() === "prestado" || estado.toLowerCase() === "activo"
-                                  ? "bg-blue-50 text-blue-700 border-blue-200"
-                                  : estado.toLowerCase() === "devuelto"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : estado.toLowerCase() === "atrasado"
+                                estado.toLowerCase() === "atrasado"
                                   ? "bg-red-50 text-red-700 border-red-200"
-                                  : "bg-gray-50 text-gray-700 border-gray-200"
+                                  : "bg-blue-50 text-blue-700 border-blue-200"
                               }`}
                             >
                               {estado}
