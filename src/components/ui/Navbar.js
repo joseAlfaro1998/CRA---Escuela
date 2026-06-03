@@ -19,14 +19,14 @@ export default function Navbar() {
   
   if (loading) {
     return (
-      <nav aria-label="Cargando navegación" className="flex items-center gap-4">
+      <nav aria-label="Cargando navegación" className="hidden md:flex items-center gap-4">
         <div className="flex gap-2">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-9 w-20 bg-blue-700/50 animate-pulse rounded-md"></div>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-9 w-20 bg-blue-700/40 animate-pulse rounded-md"></div>
           ))}
         </div>
         <div className="ml-2 border-l border-blue-600 pl-4">
-          <div className="h-9 w-16 bg-blue-700/50 animate-pulse rounded-md"></div>
+          <div className="h-10 w-16 bg-blue-700/40 animate-pulse rounded-md"></div>
         </div>
       </nav>
     );
@@ -44,6 +44,8 @@ export default function Navbar() {
     { href: "/inventario", label: "Libros" },
     { href: "/dashboard/activos", label: "Equipos" },
     { href: "/socios", label: "Socios" },
+    { href: "/caja", label: "Caja" },
+    { href: "/agenda", label: "Agenda" },
   ];
 
   return (

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { 
   Handshake, AlertTriangle, BookOpen, BookCheck, Wrench, 
-  BarChart3, Users, CheckCircle2, CalendarX, X, Info, Monitor, Laptop
+  BarChart3, Users, CheckCircle2, CalendarX, X, Info, Monitor, Laptop, Banknote, Calendar
 } from "lucide-react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
@@ -18,42 +18,29 @@ import { sociosService } from "@/services/sociosService";
 import { useRouter } from "next/navigation";
 import { darDeBajaLibroAction } from "./actions";
 
+import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/context/AuthContext";
+
 export function DashboardClientWrapper({ 
   resumenInventario, 
   porcentajeDisponibilidad, 
   alertas, 
   librosPopulares, 
   sociosDeudores,
-  librosEnMantencion,
-  equiposEnMantencion,
+  registrosTaller,
   metricasEquipos
 }) {
   const router = useRouter();
-  const [showTallerList, setShowTallerList] = useState(false);
-  const [showEquiposTallerList, setShowEquiposTallerList] = useState(false);
-  const [mantencionModal, setMantencionModal] = useState({
-    isOpen: false,
-    libro: null,
-    cantidadALiberar: 1
-  });
+  const { user } = useAuth();
+  const supabase = createClient();
 
-  const [bajaLibroModal, setBajaLibroModal] = useState({
+  const [tallerModal, setTallerModal] = useState({
     isOpen: false,
-    libro: null,
-    cantidad: 1,
-    motivo: ""
+    activeTab: "todos"
   });
-
-  const [restaurarEquipoModal, setRestaurarEquipoModal] = useState({
-    isOpen: false,
-    equipo: null
-  });
-
-  const [bajaEquipoModal, setBajaEquipoModal] = useState({
-    isOpen: false,
-    equipo: null,
-    motivo: ""
-  });
+  const [showInfoTaller, setShowInfoTaller] = useState(false);
+  
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [socioModal, setSocioModal] = useState({
     isOpen: false,
@@ -76,112 +63,52 @@ export function DashboardClientWrapper({
     }
   };
 
-  const handleFinalizarMantencion = async (e) => {
-    e.preventDefault();
-    const loadingToast = toast.loading("Procesando alta de mantención...");
-    try {
-      await librosService.finalizarMantencionLibro(
-        mantencionModal.libro.id,
-        mantencionModal.cantidadALiberar
-      );
-      
-      toast.success("¡Inventario actualizado!", {
-        id: loadingToast,
-        description: `${mantencionModal.cantidadALiberar} ${mantencionModal.cantidadALiberar === 1 ? 'ejemplar ha' : 'ejemplares han'} vuelto a estantería.`,
-      });
-      
-      setMantencionModal({ isOpen: false, libro: null, cantidadALiberar: 1 });
-      setShowTallerList(false);
-      router.refresh(); // Recargar datos del server component
-    } catch (error) {
-      toast.error("Error al procesar", {
-        id: loadingToast,
-        description: error.message,
-      });
-    }
-  };
-
-  const handleBajaLibro = async (e) => {
-    e.preventDefault();
-    if (!bajaLibroModal.libro) return;
-
-    // Validación de seguridad en frontend para evitar excepción del backend
-    if (bajaLibroModal.cantidad > (bajaLibroModal.libro.stock_en_reparacion || 0)) {
-      toast.error("Cantidad no válida", {
-        description: `Solo hay ${bajaLibroModal.libro.stock_en_reparacion} ejemplares disponibles en taller para dar de baja.`
-      });
+  // INTENCIÓN: Gestionar la salida de un recurso del taller (Reparar o Dar de Baja).
+  // POR QUÉ: Invoca la RPC centralizada para asegurar atomicidad en el stock y bitácoras.
+  const gestionarSalidaTaller = async (idTaller, accion) => {
+    if (!user?.id) {
+      toast.error("Error de sesión", { description: "Inicie sesión nuevamente." });
       return;
     }
 
-    const loadingToast = toast.loading("Procesando baja del libro...");
+    const accionMayus = String(accion).toUpperCase();
+    const actionLabel = accionMayus === 'REPARAR' ? 'restaurando' : 'dando de baja';
+    const loadingToast = toast.loading(`Procesando salida (${actionLabel})...`);
+    setIsSubmitting(true);
+
     try {
-      await darDeBajaLibroAction(
-        bajaLibroModal.libro.id,
-        bajaLibroModal.cantidad,
-        bajaLibroModal.motivo
-      );
-      
-      toast.success("¡Baja procesada correctamente!", {
-        id: loadingToast,
-        description: `${bajaLibroModal.cantidad} ${bajaLibroModal.cantidad === 1 ? 'ejemplar dado' : 'ejemplares dados'} de baja.`,
+      const { data, error } = await supabase.rpc('gestionar_salida_taller', {
+        p_taller_id: idTaller,
+        p_perfil_id: user.id,
+        p_accion_salida: accionMayus
       });
-      
-      // Limpieza de formulario y cierre de modales
-      setBajaLibroModal({ isOpen: false, libro: null, cantidad: 1, motivo: "" });
-      setShowTallerList(false);
-      
-    } catch (error) {
-      toast.error("Error al procesar baja", {
-        id: loadingToast,
-        description: error.message,
+
+      if (error) throw error;
+
+      toast.success(`¡Recurso ${accionMayus === 'REPARAR' ? 'reparado' : 'dado de baja'} exitosamente!`, { id: loadingToast });
+      setTallerModal(prev => ({ ...prev, isOpen: false }));
+      router.refresh(); 
+    } catch (err) {
+      console.error("Error taller:", err);
+      toast.error("Error al gestionar salida", { 
+        id: loadingToast, 
+        description: err.message || "Ocurrió un error inesperado." 
       });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  const handleRestaurarEquipo = async (e) => {
-    e.preventDefault();
-    const loadingToast = toast.loading("Restaurando equipo...");
-    try {
-      await activosService.finalizarMantencionActivo(restaurarEquipoModal.equipo.id);
+   // Calcular total de items en mantención unificado por tipo (Deduciendo por ID)
+    const cantLibrosTaller = registrosTaller
+      .filter(r => !!r.libro_id)
+      .reduce((acc, curr) => acc + (curr.cantidad || 1), 0);
       
-      toast.success("¡Equipo restaurado!", {
-        id: loadingToast,
-        description: "El equipo ahora está disponible para nuevos préstamos.",
-      });
-      
-      setRestaurarEquipoModal({ isOpen: false, equipo: null });
-      setShowEquiposTallerList(false);
-      router.refresh();
-    } catch (error) {
-      toast.error("Error al restaurar equipo", {
-        id: loadingToast,
-        description: error.message,
-      });
-    }
-  };
-
-  const handleBajaEquipo = async (e) => {
-    e.preventDefault();
-    if (!bajaEquipoModal.equipo) return;
-
-    const loadingToast = toast.loading("Procesando baja del equipo...");
-    try {
-      await activosService.darDeBajaActivo(bajaEquipoModal.equipo.id, bajaEquipoModal.motivo);
-      
-      toast.success("Equipo dado de baja correctamente.", { id: loadingToast });
-      
-      setBajaEquipoModal({ isOpen: false, equipo: null, motivo: "" });
-      setShowEquiposTallerList(false);
-      router.refresh();
-    } catch (error) {
-      toast.error("Error al procesar", {
-        id: loadingToast,
-        description: error.message,
-      });
-    }
-  };
-
-  return (
+    const cantEquiposTaller = registrosTaller
+      .filter(r => !!r.activo_id)
+      .reduce((acc, curr) => acc + (curr.cantidad || 1), 0);
+ 
+    return (
     <div className="flex flex-col gap-10 max-w-[1600px] mx-auto p-4 md:p-0">
       {/* Cabecera Minimalista */}
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
@@ -195,7 +122,15 @@ export function DashboardClientWrapper({
         </div>
         
         {/* Accesos rápidos ocultos en móvil para priorizar el BottomNav. */}
-        <div className="hidden md:flex flex-wrap gap-4">
+        <div className="hidden md:flex flex-wrap gap-4 items-center">
+          <Link href="/agenda" className="flex items-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-purple-100 group">
+            <Calendar size={20} className="group-hover:scale-110 transition-transform" />
+            <span className="hidden sm:inline">Agenda PIE</span>
+          </Link>
+          <Link href="/caja" className="flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-emerald-100 group">
+            <Banknote size={20} className="group-hover:scale-110 transition-transform" />
+            <span className="hidden sm:inline">Caja CRA</span>
+          </Link>
           <Link href="/prestamos" className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-bold transition-all shadow-lg shadow-blue-100 group">
             <Handshake size={20} className="group-hover:scale-110 transition-transform" />
             <span>Registrar Préstamo</span>
@@ -238,15 +173,27 @@ export function DashboardClientWrapper({
           </div>
 
           <button 
-            onClick={() => resumenInventario.en_taller > 0 && setShowTallerList(true)}
-            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left ${
-              resumenInventario.en_taller > 0 
+            onClick={() => cantLibrosTaller > 0 && setTallerModal({ isOpen: true, activeTab: "libros" })}
+            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left relative ${
+              cantLibrosTaller > 0 
                 ? 'bg-white border-orange-100 hover:border-orange-200 hover:shadow-md cursor-pointer' 
                 : 'bg-gray-50/50 border-gray-100 opacity-80 cursor-default'
             }`}
           >
+            {cantLibrosTaller > 0 && (
+              <div 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowInfoTaller(true);
+                }}
+                className="absolute top-4 right-4 p-1 text-orange-400 hover:text-orange-600 transition-colors"
+                title="¿Cómo funciona el taller?"
+              >
+                <Info size={18} />
+              </div>
+            )}
             <div className={`p-5 rounded-2xl transition-colors ${
-              resumenInventario.en_taller > 0 
+              cantLibrosTaller > 0 
                 ? 'bg-gradient-to-br from-orange-50 to-orange-100 text-orange-600' 
                 : 'bg-gray-100 text-gray-400'
             }`}>
@@ -256,11 +203,11 @@ export function DashboardClientWrapper({
               <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">En Mantención</p>
               <div className="flex items-center gap-2">
                 <h4 className={`text-4xl font-black leading-none ${
-                  resumenInventario.en_taller > 0 ? 'text-orange-700' : 'text-gray-400'
+                  cantLibrosTaller > 0 ? 'text-orange-700' : 'text-gray-400'
                 }`}>
-                  {resumenInventario.en_taller}
+                  {cantLibrosTaller}
                 </h4>
-                {resumenInventario.en_taller > 0 && (
+                {cantLibrosTaller > 0 && (
                   <span className="text-[10px] bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full font-bold animate-bounce">VER</span>
                 )}
               </div>
@@ -287,15 +234,27 @@ export function DashboardClientWrapper({
           </div>
 
           <button 
-            onClick={() => (metricasEquipos?.total_equipos_mantenimiento || 0) > 0 && setShowEquiposTallerList(true)}
-            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left ${
-              (metricasEquipos?.total_equipos_mantenimiento || 0) > 0 
+            onClick={() => cantEquiposTaller > 0 && setTallerModal({ isOpen: true, activeTab: "equipos" })}
+            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left relative ${
+              cantEquiposTaller > 0 
                 ? 'bg-white border-amber-100 hover:border-amber-200 hover:shadow-md cursor-pointer' 
                 : 'bg-gray-50/50 border-gray-100 opacity-80 cursor-default'
             }`}
           >
+            {cantEquiposTaller > 0 && (
+              <div 
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowInfoTaller(true);
+                }}
+                className="absolute top-4 right-4 p-1 text-amber-400 hover:text-amber-600 transition-colors"
+                title="¿Cómo funciona el taller?"
+              >
+                <Info size={18} />
+              </div>
+            )}
             <div className={`p-5 rounded-2xl transition-colors ${
-              (metricasEquipos?.total_equipos_mantenimiento || 0) > 0 
+              cantEquiposTaller > 0 
                 ? 'bg-gradient-to-br from-amber-50 to-amber-100 text-amber-600' 
                 : 'bg-gray-100 text-gray-400'
             }`}>
@@ -305,11 +264,11 @@ export function DashboardClientWrapper({
               <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">Equipos en Mantención</p>
               <div className="flex items-center gap-2">
                 <h4 className={`text-4xl font-black leading-none ${
-                  (metricasEquipos?.total_equipos_mantenimiento || 0) > 0 ? 'text-amber-700' : 'text-gray-400'
+                  cantEquiposTaller > 0 ? 'text-amber-700' : 'text-gray-400'
                 }`}>
-                  {metricasEquipos?.total_equipos_mantenimiento || 0}
+                  {cantEquiposTaller}
                 </h4>
-                {(metricasEquipos?.total_equipos_mantenimiento || 0) > 0 && (
+                {cantEquiposTaller > 0 && (
                   <span className="text-[10px] bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full font-bold animate-bounce">VER</span>
                 )}
               </div>
@@ -477,320 +436,179 @@ export function DashboardClientWrapper({
         </div>
       </div>
 
-      {/* Popover/Modal de Libros en Mantención (Dashboard) */}
+      {/* Popover/Modal de Taller de Reparación (Unificado con Pestañas) */}
       <Modal
-        isOpen={showTallerList}
-        onClose={() => setShowTallerList(false)}
-        title="Libros en Mantención"
+        isOpen={tallerModal.isOpen}
+        onClose={() => setTallerModal(prev => ({ ...prev, isOpen: false }))}
+        title="Gestión de Taller / Mantención"
       >
-        <div className="flex flex-col gap-4 max-h-[60vh] overflow-y-auto pr-2">
-          {librosEnMantencion.map(libro => (
-            <div key={libro.id} className="flex flex-col gap-2 p-4 bg-amber-50 border border-amber-100 rounded-xl">
-              <div className="text-left mb-2">
-                <p className="font-bold text-gray-900 text-lg leading-tight">{libro.titulo}</p>
-                <p className="text-sm text-amber-600 font-medium">
-                  En taller: {libro.stock_en_reparacion} {libro.stock_en_reparacion === 1 ? 'unidad' : 'unidades'}
-                </p>
+        <div className="flex flex-col gap-6">
+          {/* Sistema de Navegación por Pestañas (Minimalista) */}
+          <div className="flex bg-gray-100 p-1 rounded-xl w-full">
+            {[
+              { id: "todos", label: "Todos", count: registrosTaller.length },
+              { id: "libros", label: "Libros", count: registrosTaller.filter(r => !!r.libro_id).length },
+              { id: "equipos", label: "Equipos", count: registrosTaller.filter(r => !!r.activo_id).length }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setTallerModal(prev => ({ ...prev, activeTab: tab.id }))}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-lg transition-all ${
+                  tallerModal.activeTab === tab.id 
+                    ? "bg-white text-blue-700 shadow-sm" 
+                    : "text-gray-500 hover:text-gray-700"
+                }`}
+              >
+                {tab.label}
+                {tab.count > 0 && (
+                  <span className={`text-[10px] px-2 py-0.5 rounded-full ${
+                    tallerModal.activeTab === tab.id ? "bg-blue-100 text-blue-700" : "bg-gray-200 text-gray-500"
+                  }`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-col gap-4 max-h-[60vh] overflow-y-auto pr-2">
+            {registrosTaller.filter(item => {
+              if (tallerModal.activeTab === "libros") return !!item.libro_id;
+              if (tallerModal.activeTab === "equipos") return !!item.activo_id;
+              return true;
+            }).length === 0 ? (
+              <div className="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
+                <Wrench className="mx-auto text-gray-300 mb-3" size={40} strokeWidth={1} />
+                <p className="text-gray-500 italic">No hay recursos pendientes en esta categoría.</p>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 border-amber-200 text-amber-700 font-bold bg-white hover:bg-amber-100 active:scale-95 transition-all"
-                  onClick={() => setMantencionModal({ isOpen: true, libro, cantidadALiberar: libro.stock_en_reparacion })}
-                >
-                  <Wrench size={16} className="mr-2" /> Reparado
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 border-red-200 text-red-700 font-bold bg-white hover:bg-red-50 active:scale-95 transition-all"
-                  onClick={() => setBajaLibroModal({ isOpen: true, libro, cantidad: 1, motivo: "" })}
-                >
-                  <AlertTriangle size={16} className="mr-2" /> Dar de Baja
-                </Button>
-              </div>
-            </div>
-          ))}
+            ) : (
+              registrosTaller
+                .filter(item => {
+                  if (tallerModal.activeTab === "libros") return !!item.libro_id;
+                  if (tallerModal.activeTab === "equipos") return !!item.activo_id;
+                  return true;
+                })
+                .map(item => {
+                  const nombre = item.libros?.titulo || item.activos?.nombre || "Recurso";
+                  const esLibro = !!item.libro_id;
+                  const etiquetaTipo = esLibro ? 'LIBRO' : 'EQUIPO';
+                  
+                  return (
+                    <div key={item.id} className="flex flex-col gap-3 p-5 bg-white border border-gray-200 rounded-2xl shadow-sm hover:border-blue-200 transition-colors group">
+                      <div className="flex justify-between items-start">
+                        <div className="text-left">
+                          <p className="font-bold text-gray-900 text-lg leading-tight group-hover:text-blue-700 transition-colors">{nombre}</p>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                              esLibro ? 'bg-blue-50 text-blue-600 border border-blue-100' : 'bg-amber-50 text-amber-600 border border-amber-100'
+                            }`}>
+                              {etiquetaTipo}
+                            </span>
+                            <p className="text-xs text-gray-400">Ingreso: {new Date(item.fecha_ingreso).toLocaleDateString('es-CL')}</p>
+                          </div>
+                        </div>
+                        {item.cantidad > 1 && (
+                          <span className="bg-orange-100 text-orange-700 text-xs font-black px-3 py-1 rounded-full">
+                            x{item.cantidad}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="bg-gray-50 p-3 rounded-xl border border-gray-100">
+                        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Estado / Observación</p>
+                        <p className="text-sm text-gray-600 italic">"{item.detalle_dano || 'Sin observaciones'}"</p>
+                      </div>
+
+                      <div className="flex gap-3 pt-2">
+                        <Button
+                          variant="outline"
+                          size="md"
+                          className="flex-1 border-emerald-200 text-emerald-700 font-bold bg-emerald-50 hover:bg-emerald-100 active:scale-95 transition-all h-12 rounded-xl"
+                          onClick={() => gestionarSalidaTaller(item.id, 'REPARAR')}
+                          disabled={isSubmitting}
+                        >
+                          <CheckCircle2 size={18} className="mr-2" /> Reparado
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="md"
+                          className="flex-1 border-red-200 text-red-700 font-bold bg-red-50 hover:bg-red-100 active:scale-95 transition-all h-12 rounded-xl"
+                          onClick={() => gestionarSalidaTaller(item.id, 'BAJA')}
+                          disabled={isSubmitting}
+                        >
+                          <AlertTriangle size={18} className="mr-2" /> Dar de Baja
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })
+            )}
+          </div>
         </div>
       </Modal>
 
-      {/* Modal para finalizar mantención */}
+      {/* Modal de Información del Taller (Educativo) */}
       <Modal
-        isOpen={mantencionModal.isOpen}
-        onClose={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
-        title="Finalizar Reparación"
-        showCloseButton={false}
+        isOpen={showInfoTaller}
+        onClose={() => setShowInfoTaller(false)}
+        title="¿Cómo funciona el Taller?"
       >
-        {mantencionModal.libro && (
-          <form onSubmit={handleFinalizarMantencion} className="flex flex-col gap-5">
-            <div className="bg-blue-50 p-5 rounded-2xl border border-blue-100">
-              <h3 className="text-xl font-bold text-blue-900">{mantencionModal.libro.titulo}</h3>
-              <p className="text-blue-700 font-medium mt-1">Ejemplares en taller: <span className="font-black">{mantencionModal.libro.stock_en_reparacion}</span></p>
+        <div className="flex flex-col gap-6">
+          <div className="bg-blue-50 p-6 rounded-2xl border border-blue-100 flex items-center gap-4">
+            <div className="bg-blue-600 p-3 rounded-2xl text-white shadow-lg">
+              <Wrench size={32} />
             </div>
-
-            <div className="flex flex-col gap-3">
-              <label htmlFor="cantidadALiberar" className="font-bold text-gray-700 text-lg flex items-center gap-2">
-                ¿Cuántos ejemplares están listos?
-              </label>
-              <Input
-                id="cantidadALiberar"
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max={mantencionModal.libro.stock_en_reparacion}
-                value={mantencionModal.cantidadALiberar}
-                onChange={(e) => setMantencionModal({ ...mantencionModal, cantidadALiberar: parseInt(e.target.value) || 0 })}
-                onFocus={(e) => e.target.select()}
-                required
-                className="text-2xl h-16 text-center font-black text-blue-700"
-              />
-              <p className="text-sm text-gray-400 flex items-start gap-2 italic">
-                <Info size={14} className="mt-1 flex-shrink-0" />
-                Esta cantidad se restará de 'En Mantención' y se sumará inmediatamente al 'Stock Disponible'.
-              </p>
+            <div>
+              <h3 className="text-xl font-bold text-blue-900 leading-tight">Módulo de Mantención</h3>
+              <p className="text-blue-700 font-medium">Gestión inteligente de recursos dañados.</p>
             </div>
+          </div>
 
-            <div className="flex gap-4 mt-6">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setMantencionModal({ ...mantencionModal, isOpen: false })}
-                className="flex-1 h-14 rounded-xl font-bold"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 h-14 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg shadow-green-100 disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={mantencionModal.cantidadALiberar <= 0 || mantencionModal.cantidadALiberar > mantencionModal.libro.stock_en_reparacion}
-              >
-                Confirmar Alta
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* Modal Crítico de Baja de Libro */}
-      <Modal
-        isOpen={bajaLibroModal.isOpen}
-        onClose={() => setBajaLibroModal({ isOpen: false, libro: null, cantidad: 1, motivo: "" })}
-        title="Confirmar Baja de Ejemplares"
-        showCloseButton={false}
-      >
-        {bajaLibroModal.libro && (
-          <form onSubmit={handleBajaLibro} className="flex flex-col gap-5">
-            <div className="bg-red-50 p-5 rounded-2xl border border-red-200 flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <AlertTriangle size={32} className="text-red-600" />
-                <h3 className="text-xl font-bold text-red-900 leading-tight">Acción Irreversible</h3>
-              </div>
-              <p className="text-red-800 font-medium">
-                Estás a punto de dar de baja ejemplares del libro <span className="font-black">"{bajaLibroModal.libro.titulo}"</span>.
-              </p>
-              <p className="text-red-700 text-sm">
-                Esta acción eliminará permanentemente los ejemplares del inventario total.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="cantidadBajaLibro" className="font-bold text-gray-700 text-lg">
-                  ¿Cuántos ejemplares darás de baja?
-                </label>
-                <Input
-                  id="cantidadBajaLibro"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  max={bajaLibroModal.libro.stock_en_reparacion}
-                  value={bajaLibroModal.cantidad}
-                  onChange={(e) => setBajaLibroModal({ ...bajaLibroModal, cantidad: parseInt(e.target.value) || 1 })}
-                  onFocus={(e) => e.target.select()}
-                  required
-                  className="text-2xl h-16 text-center font-black text-red-700"
-                />
-                <p className="text-xs text-gray-400">Máximo disponible en taller: {bajaLibroModal.libro.stock_en_reparacion}</p>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <SelectorHibrido
-                  id="motivoBajaLibro"
-                  name="motivoBajaLibro"
-                  label="Motivo de la baja"
-                  options={[
-                    "Daño irreversible (Humedad/Rotura)",
-                    "Pérdida / No devuelto",
-                    "Desactualización pedagógica"
-                  ]}
-                  defaultValue={bajaLibroModal.motivo}
-                  onChange={(val) => setBajaLibroModal({ ...bajaLibroModal, motivo: val })}
-                  required
-                  placeholder="Seleccione el motivo"
-                />
-              </div>
-            </div>
-
-            <div className="flex gap-4 mt-6">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setBajaLibroModal({ isOpen: false, libro: null, cantidad: 1, motivo: "" })}
-                className="flex-1 h-14 rounded-xl font-bold"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 h-14 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-100 disabled:opacity-50"
-                disabled={!bajaLibroModal.motivo.trim() || bajaLibroModal.cantidad <= 0 || bajaLibroModal.cantidad > bajaLibroModal.libro.stock_en_reparacion}
-              >
-                Confirmar Baja
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* Modal de Equipos en Mantención (Dashboard) */}
-      <Modal
-        isOpen={showEquiposTallerList}
-        onClose={() => setShowEquiposTallerList(false)}
-        title="Equipos en Mantención"
-      >
-        <div className="flex flex-col gap-4 max-h-[60vh] overflow-y-auto pr-2">
-          {equiposEnMantencion.map(equipo => (
-            <div key={equipo.id} className="flex flex-col gap-2 p-4 bg-amber-50 border border-amber-100 rounded-xl">
-              <div className="text-left mb-2">
-                <p className="font-bold text-gray-900 text-lg">{equipo.nombre}</p>
-                <p className="text-sm text-amber-600 font-medium">
-                  Serie: {equipo.numero_serie || "N/A"}
-                </p>
-              </div>
-              <div className="flex gap-2 mt-1">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 border-amber-200 text-amber-700 font-bold bg-white hover:bg-amber-100 active:scale-95 transition-all"
-                  onClick={() => setRestaurarEquipoModal({ isOpen: true, equipo })}
-                >
-                  <Wrench size={16} className="mr-2" /> Restaurar
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1 border-red-200 text-red-700 font-bold bg-white hover:bg-red-50 active:scale-95 transition-all"
-                  onClick={() => setBajaEquipoModal({ isOpen: true, equipo, motivo: "" })}
-                >
-                  <AlertTriangle size={16} className="mr-2" /> Dar de Baja
-                </Button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Modal>
-
-      {/* Modal para restaurar equipo */}
-      <Modal
-        isOpen={restaurarEquipoModal.isOpen}
-        onClose={() => setRestaurarEquipoModal({ ...restaurarEquipoModal, isOpen: false })}
-        title="Restaurar Equipo"
-        showCloseButton={false}
-      >
-        {restaurarEquipoModal.equipo && (
-          <form onSubmit={handleRestaurarEquipo} className="flex flex-col gap-5">
-            <div className="bg-amber-50 p-5 rounded-2xl border border-amber-100">
-              <h3 className="text-xl font-bold text-amber-900">{restaurarEquipoModal.equipo.nombre}</h3>
-              <p className="text-amber-700 font-medium mt-1">Serie: <span className="font-black">{restaurarEquipoModal.equipo.numero_serie || "N/A"}</span></p>
-            </div>
-
-            <div className="bg-white p-4 rounded-lg border-2 border-gray-100 flex items-start gap-3">
-              <div className="bg-blue-100 p-2 rounded-full">
-                <Info className="text-blue-600" size={20} />
+          <div className="space-y-4">
+            <div className="flex items-start gap-4 p-4 rounded-xl border border-gray-100 hover:bg-gray-50 transition-colors">
+              <div className="bg-orange-100 p-2 rounded-lg text-orange-600 mt-1">
+                <Handshake size={20} />
               </div>
               <div>
-                <p className="text-gray-700 leading-tight">
-                  <span className="font-bold text-blue-800">Confirmación:</span><br />
-                  Al restaurar este equipo, su estado cambiará a <span className="font-bold">Disponible</span> y podrá ser prestado inmediatamente.
-                </p>
+                <h4 className="font-bold text-gray-900">Origen de los datos</h4>
+                <p className="text-sm text-gray-600">Los libros llegan aquí cuando marcas "Unidades dañadas" durante una devolución o préstamo.</p>
               </div>
             </div>
 
-            <div className="flex gap-4 mt-6">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setRestaurarEquipoModal({ ...restaurarEquipoModal, isOpen: false })}
-                className="flex-1 h-14 rounded-xl font-bold"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 h-14 bg-green-600 hover:bg-green-700 text-white font-bold rounded-xl shadow-lg shadow-green-100"
-              >
-                Restaurar Equipo
-              </Button>
-            </div>
-          </form>
-        )}
-      </Modal>
-
-      {/* Modal Crítico de Baja de Equipo */}
-      <Modal
-        isOpen={bajaEquipoModal.isOpen}
-        onClose={() => setBajaEquipoModal({ isOpen: false, equipo: null, motivo: "" })}
-        title="Confirmar Baja Definitiva"
-        showCloseButton={false}
-      >
-        {bajaEquipoModal.equipo && (
-          <form onSubmit={handleBajaEquipo} className="flex flex-col gap-5">
-            <div className="bg-red-50 p-5 rounded-2xl border border-red-200 flex flex-col gap-3">
-              <div className="flex items-center gap-3">
-                <AlertTriangle size={32} className="text-red-600" />
-                <h3 className="text-xl font-bold text-red-900 leading-tight">Acción Irreversible</h3>
+            <div className="flex items-start gap-4 p-4 rounded-xl border border-gray-100 hover:bg-gray-50 transition-colors">
+              <div className="bg-emerald-100 p-2 rounded-lg text-emerald-600 mt-1">
+                <CheckCircle2 size={20} />
               </div>
-              <p className="text-red-800 font-medium">
-                Estás a punto de dar de baja el equipo <span className="font-black">"{bajaEquipoModal.equipo.nombre}"</span> (Serie: {bajaEquipoModal.equipo.numero_serie || 'N/A'}).
-              </p>
-              <p className="text-red-700 text-sm">
-                Esta acción eliminará el equipo de la disponibilidad y no podrá ser prestado ni restaurado en el futuro.
-              </p>
+              <div>
+                <h4 className="font-bold text-gray-900">Botón Reparado</h4>
+                <p className="text-sm text-gray-600">Al presionar "Reparado", el stock se reintegra automáticamente al inventario disponible para nuevos préstamos.</p>
+              </div>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <label htmlFor="motivoBajaEquipo" className="font-bold text-gray-700 text-lg">
-                Motivo de la baja (Obligatorio)
-              </label>
-              <Input
-                id="motivoBajaEquipo"
-                value={bajaEquipoModal.motivo}
-                onChange={(e) => setBajaEquipoModal({ ...bajaEquipoModal, motivo: e.target.value })}
-                required
-                placeholder="Ej. Daño irreparable, pérdida, robo, obsolescencia..."
-              />
+            <div className="flex items-start gap-4 p-4 rounded-xl border border-gray-100 hover:bg-gray-50 transition-colors">
+              <div className="bg-red-100 p-2 rounded-lg text-red-600 mt-1">
+                <AlertTriangle size={20} />
+              </div>
+              <div>
+                <h4 className="font-bold text-gray-900">Dar de Baja</h4>
+                <p className="text-sm text-gray-600">Si el daño es irreparable, esta opción elimina permanentemente el ejemplar del inventario total (acción irreversible).</p>
+              </div>
             </div>
+          </div>
 
-            <div className="flex gap-4 mt-6">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setBajaEquipoModal({ isOpen: false, equipo: null, motivo: "" })}
-                className="flex-1 h-14 rounded-xl font-bold"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                className="flex-1 h-14 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-100 disabled:opacity-50"
-                disabled={!bajaEquipoModal.motivo.trim()}
-              >
-                Confirmar Baja
-              </Button>
-            </div>
-          </form>
-        )}
+          <div className="bg-gray-50 p-4 rounded-xl border border-gray-200">
+            <p className="text-xs text-gray-500 text-center font-medium">
+              💡 Tip: Mantén el taller al día para que las métricas de disponibilidad sean 100% precisas.
+            </p>
+          </div>
+
+          <Button 
+            className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-lg shadow-blue-100"
+            onClick={() => setShowInfoTaller(false)}
+          >
+            Entendido
+          </Button>
+        </div>
       </Modal>
 
       {/* Modal de Información del Socio Crítico */}

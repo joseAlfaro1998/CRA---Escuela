@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { UserPlus, Users, Search, Pencil } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { UserPlus, Users, Search, Pencil, GraduationCap, Building2, SlidersHorizontal, Check, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -10,6 +10,7 @@ import { TableSkeleton } from "@/components/ui/TableSkeleton";
 import { useAuth } from "@/context/AuthContext";
 import { sociosService } from "@/services/sociosService";
 import { validarRut, normalizeString, capitalizeFirstLetter, formatRut } from "@/utils/helpers";
+import { CURSOS_MARTA_BRUNET, DEPARTAMENTOS_MARTA_BRUNET } from "@/utils/constants";
 
 // INTENCIÓN: Vista principal de Socios para buscar y agregar alumnos/profesores.
 // POR QUÉ: Reutiliza patrones de Inventario, pero añade un buscador en tiempo real
@@ -18,7 +19,32 @@ import { validarRut, normalizeString, capitalizeFirstLetter, formatRut } from "@
 export default function SociosPage() {
   const { user, loading: authLoading } = useAuth();
   const [socios, setSocios] = useState([]);
-  const [sociosFiltrados, setSociosFiltrados] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState("Todos");
+  const [filtroCurso, setFiltroCurso] = useState("Todos");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const filterRef = useRef(null);
+
+  // Lista de socios filtrada por búsqueda, tipo y curso.
+  const sociosFiltrados = useMemo(() => {
+    const term = normalizeString(searchTerm);
+    const termTipo = String(filtroTipo || "").trim().toLowerCase();
+    const termCurso = String(filtroCurso || "").trim().toLowerCase();
+
+    return (socios || []).filter((s) => {
+      const matchesSearch = normalizeString(s.nombre_completo).includes(term) || 
+                            normalizeString(s.rut).includes(term);
+      
+      const tipoSocio = String(s?.tipo ?? "").trim().toLowerCase();
+      const cursoSocio = String(s?.curso ?? "").trim().toLowerCase();
+
+      const matchesTipo = !termTipo || termTipo === "todos" || tipoSocio === termTipo;
+      const matchesCurso = !termCurso || termCurso === "todos" || cursoSocio === termCurso;
+
+      return matchesSearch && matchesTipo && matchesCurso;
+    });
+  }, [socios, searchTerm, filtroTipo, filtroCurso]);
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editModal, setEditModal] = useState({ isOpen: false, socio: null });
   const [editBaseline, setEditBaseline] = useState(null);
@@ -31,7 +57,6 @@ export default function SociosPage() {
   });
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
   
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
@@ -53,8 +78,7 @@ export default function SociosPage() {
     setIsLoading(true);
     try {
       const data = await sociosService.obtenerSocios();
-      setSocios(data || []); 
-      setSociosFiltrados(data || []);
+      setSocios(data || []);
     } catch (error) {
       console.error("Error al cargar:", error);
       toast.error("Error de conexión", {
@@ -64,6 +88,17 @@ export default function SociosPage() {
       setIsLoading(false);
     }
   };
+
+  // Cerrar popover al hacer clic afuera
+  useEffect(() => {
+    function handleClickOutside(event) {
+      if (filterRef.current && !filterRef.current.contains(event.target)) {
+        setIsFilterOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const handleSearch = (e) => {
     const rawValue = e.target.value;
@@ -76,20 +111,6 @@ export default function SociosPage() {
     const value = (looksLikeRut && !hasNameLetters) ? formatRut(rawValue) : rawValue;
     
     setSearchTerm(value);
-    
-    if (value.trim() === "") {
-      setSociosFiltrados(socios);
-      return;
-    }
-    
-    const normalizedTerm = normalizeString(value);
-    const filtrados = socios.filter(socio => 
-      normalizeString(socio.nombre_completo).includes(normalizedTerm) || 
-      normalizeString(socio.rut).includes(normalizedTerm) ||
-      normalizeString(socio.curso || "").includes(normalizedTerm)
-    );
-    
-    setSociosFiltrados(filtrados);
   };
 
   const handleSubmit = async (e) => {
@@ -235,19 +256,104 @@ export default function SociosPage() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-4">
-          <div className="relative w-full sm:w-64">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
-            </div>
-            <Input
+        <div className="flex flex-col sm:flex-row gap-4 items-center w-full lg:w-auto">
+          <div className="relative w-full sm:w-80">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
+            <input
               type="text"
-              placeholder="Buscar por RUT o Nombre..."
-              className="pl-10 w-full"
+              placeholder="Buscar por nombre o RUT..."
+              className="w-full h-12 pl-10 pr-12 bg-white border border-gray-300 text-gray-900 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all shadow-sm"
               value={searchTerm}
               onChange={handleSearch}
               aria-label="Buscar socios"
             />
+            
+            {/* Botón Minimalista de Filtro */}
+            <div className="absolute right-2 top-1/2 -translate-y-1/2" ref={filterRef}>
+              <button
+                type="button"
+                onClick={() => setIsFilterOpen(!isFilterOpen)}
+                className={`p-2 rounded-lg transition-all ${
+                  filtroTipo !== "Todos" || filtroCurso !== "Todos" 
+                    ? "bg-blue-600 text-white shadow-md shadow-blue-100" 
+                    : "text-gray-400 hover:text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                <SlidersHorizontal size={18} />
+                {(filtroTipo !== "Todos" || filtroCurso !== "Todos") && (
+                  <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full border-2 border-white" />
+                )}
+              </button>
+
+              {isFilterOpen && (
+                <div className="absolute top-full right-0 mt-2 w-72 bg-white border border-gray-200 rounded-xl shadow-xl z-50 animate-in fade-in zoom-in-95 duration-200 overflow-hidden">
+                  <div className="p-3 border-b border-gray-100 bg-gray-50/50">
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Filtrar Socios</p>
+                  </div>
+                  
+                  <div className="p-1">
+                    {/* Selector de Tipo */}
+                    <div className="grid grid-cols-3 gap-1 p-1 mb-1">
+                      {[
+                        { value: "Todos", label: "Todos" },
+                        { value: "Profesor", label: "Prof" },
+                        { value: "Estudiante", label: "Alum" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setFiltroTipo(opt.value);
+                            if (opt.value !== "Estudiante") setFiltroCurso("Todos");
+                          }}
+                          className={`px-2 py-2 text-xs font-bold rounded-md transition-all ${
+                            filtroTipo === opt.value ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="h-px bg-gray-100 my-1 mx-2" />
+
+                    {/* Selector de Curso (Solo Alumnos) */}
+                    <div className="p-1">
+                      <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest px-2 mb-1">Curso</p>
+                      <select
+                        disabled={filtroTipo !== "Estudiante"}
+                        className={`w-full h-10 px-3 text-sm border-none bg-transparent focus:ring-0 cursor-pointer ${
+                          filtroTipo !== "Estudiante" ? "opacity-30 grayscale" : "text-gray-800 font-medium"
+                        }`}
+                        value={filtroCurso}
+                        onChange={(e) => {
+                          setFiltroCurso(e.target.value);
+                          setIsFilterOpen(false);
+                        }}
+                      >
+                        <option value="Todos">Todos los cursos</option>
+                        {CURSOS_MARTA_BRUNET.map(curso => (
+                          <option key={curso} value={curso}>{curso}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="p-2 border-t border-gray-100 bg-gray-50/50 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiltroTipo("Todos");
+                        setFiltroCurso("Todos");
+                      }}
+                      className="text-[10px] font-bold text-blue-600 hover:text-blue-800 uppercase"
+                    >
+                      Limpiar Filtros
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
           
           <Button 
@@ -414,7 +520,14 @@ export default function SociosPage() {
                 id="tipo"
                 className="w-full select-dark"
                 value={formData.tipo}
-                onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
+                onChange={(e) => {
+                  const nuevoTipo = e.target.value;
+                  setFormData({ 
+                    ...formData, 
+                    tipo: nuevoTipo,
+                    curso: "" // Limpiar curso al cambiar tipo para evitar inconsistencias
+                  });
+                }}
                 required
               >
                 <option value="Estudiante">Estudiante</option>
@@ -423,15 +536,31 @@ export default function SociosPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="curso" className="font-bold text-gray-700 text-lg">
-                Curso / Departamento
+              <label htmlFor="curso" className="font-bold text-gray-700 text-lg flex items-center gap-2">
+                {formData.tipo === "Estudiante" ? (
+                  <><GraduationCap size={18} className="text-blue-600" /> Curso</>
+                ) : (
+                  <><Building2 size={18} className="text-purple-600" /> Departamento</>
+                )}
               </label>
-              <Input 
+              <select
                 id="curso"
+                className="w-full select-dark"
                 value={formData.curso}
                 onChange={(e) => setFormData({ ...formData, curso: e.target.value })}
-                placeholder="Ej. 7mo Básico o Depto. Ciencias"
-              />
+                required
+              >
+                <option value="">-- Seleccionar {formData.tipo === "Estudiante" ? "Curso" : "Depto"} --</option>
+                {formData.tipo === "Estudiante" ? (
+                  CURSOS_MARTA_BRUNET.map(curso => (
+                    <option key={curso} value={curso}>{curso}</option>
+                  ))
+                ) : (
+                  DEPARTAMENTOS_MARTA_BRUNET.map(depto => (
+                    <option key={depto} value={depto}>{depto}</option>
+                  ))
+                )}
+              </select>
             </div>
           </div>
 
@@ -496,7 +625,14 @@ export default function SociosPage() {
                 id="edit_tipo"
                 className="w-full select-dark"
                 value={editFormData.tipo}
-                onChange={(e) => setEditFormData({ ...editFormData, tipo: e.target.value })}
+                onChange={(e) => {
+                  const nuevoTipo = e.target.value;
+                  setEditFormData({ 
+                    ...editFormData, 
+                    tipo: nuevoTipo,
+                    curso: "" 
+                  });
+                }}
                 required
                 disabled={isEditSaving}
               >
@@ -506,16 +642,32 @@ export default function SociosPage() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="edit_curso" className="font-bold text-gray-700 text-lg">
-                Curso / Departamento
+              <label htmlFor="edit_curso" className="font-bold text-gray-700 text-lg flex items-center gap-2">
+                {editFormData.tipo === "Estudiante" ? (
+                  <><GraduationCap size={18} className="text-blue-600" /> Curso</>
+                ) : (
+                  <><Building2 size={18} className="text-purple-600" /> Departamento</>
+                )}
               </label>
-              <Input
+              <select
                 id="edit_curso"
+                className="w-full select-dark"
                 value={editFormData.curso}
                 onChange={(e) => setEditFormData({ ...editFormData, curso: e.target.value })}
-                placeholder="Ej. 7mo Básico o Depto. Ciencias"
+                required
                 disabled={isEditSaving}
-              />
+              >
+                <option value="">-- Seleccionar {editFormData.tipo === "Estudiante" ? "Curso" : "Depto"} --</option>
+                {editFormData.tipo === "Estudiante" ? (
+                  CURSOS_MARTA_BRUNET.map(curso => (
+                    <option key={curso} value={curso}>{curso}</option>
+                  ))
+                ) : (
+                  DEPARTAMENTOS_MARTA_BRUNET.map(depto => (
+                    <option key={depto} value={depto}>{depto}</option>
+                  ))
+                )}
+              </select>
             </div>
           </div>
 

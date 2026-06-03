@@ -96,10 +96,20 @@ export const activosService = {
       return { total_equipos_uso: 0, total_equipos_mantenimiento: 0, total_equipos_activos: 0 };
     }
 
-    const total_equipos_uso = activos.filter(a => a.estado === 'Prestado').length;
-    const total_equipos_mantenimiento = activos.filter(a => a.estado === 'En Mantención').length;
-    // Excluir dados de baja del conteo de "total de equipos activos" si fuera necesario
-    const total_equipos_activos = activos.filter(a => a.estado !== 'De Baja').length;
+    const total_equipos_uso = activos.filter(a => {
+      const s = String(a.estado || "").toUpperCase();
+      return s === 'PRESTADO' || s === 'EN USO';
+    }).length;
+
+    const total_equipos_mantenimiento = activos.filter(a => {
+      const s = String(a.estado || "").toUpperCase();
+      return s === 'EN MANTENCIÓN' || s === 'MANTENIMIENTO' || s === 'EN MANTENCION';
+    }).length;
+
+    const total_equipos_activos = activos.filter(a => {
+      const s = String(a.estado || "").toUpperCase();
+      return s !== 'DE BAJA' && s !== 'ELIMINADO';
+    }).length;
 
     return { total_equipos_uso, total_equipos_mantenimiento, total_equipos_activos };
   },

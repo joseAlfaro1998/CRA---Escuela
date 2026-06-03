@@ -54,21 +54,31 @@ export const librosService = {
   },
 
   /**
-   * Obtiene la lista de todos los libros.
+   * Obtiene la lista de todos los libros utilizando la vista 'vista_libros'.
    * Permite pasar un cliente de supabase específico (ej: para Server Components).
    */
   async obtenerLibros(customSupabase) {
     const supabase = customSupabase || clientSupabase;
+    
+    // INTENCIÓN: Consultar la nueva vista 'vista_libros' creada en la base de datos.
+    // POR QUÉ: Aunque se mencionó como RPC, la estructura SQL muestra que es una VISTA (VIEW).
+    // Las vistas se consultan con .from() y no con .rpc().
     const { data, error } = await supabase
-      .from("vista_inventario_detallado")
-      .select("*")
-      .order("titulo", { ascending: true });
+      .from('vista_libros')
+      .select('*')
+      .order('titulo', { ascending: true });
 
     if (error) {
-      console.error("Error obteniendo libros:", error);
+      console.error("Error obteniendo libros desde la vista vista_libros:", error);
       throw new Error(error.message);
     }
-    return data;
+
+    // INTENCIÓN: Mapear nombres de columnas calculadas para compatibilidad con el frontend.
+    // POR QUÉ: La vista usa 'total_prestados', pero el frontend espera 'cantidad_prestados'.
+    return data?.map(libro => ({
+      ...libro,
+      cantidad_prestados: libro.total_prestados // Mapeo para no romper componentes existentes
+    }));
   },
 
   /**
@@ -79,6 +89,8 @@ export const librosService = {
       p_isbn: libro.isbn,
       p_titulo: libro.titulo,
       p_autor: libro.autor,
+      p_materia: libro.materia || null,
+      p_editorial: libro.editorial || null,
       p_ubicacion: libro.ubicacion,
       p_stock_total: parseInt(libro.stock_total)
     });
@@ -192,6 +204,8 @@ export const librosService = {
     const titulo = String(libro?.titulo ?? "").trim();
     const autor = String(libro?.autor ?? "").trim();
     const isbn = String(libro?.isbn ?? "").trim();
+    const materia = String(libro?.materia ?? "").trim();
+    const editorial = String(libro?.editorial ?? "").trim();
     const ubicacion = String(libro?.ubicacion ?? "").trim();
     const stockTotal = parseInt(libro?.stock_total);
     const cantidadPrestados = parseInt(libro?.cantidad_prestados) || 0;
@@ -234,6 +248,8 @@ export const librosService = {
       p_isbn: isbn,
       p_titulo: titulo,
       p_autor: autor,
+      p_materia: materia || null,
+      p_editorial: editorial || null,
       p_ubicacion: ubicacion,
       p_stock_total: stockTotal,
     });
@@ -270,6 +286,8 @@ export const librosService = {
         titulo,
         autor,
         isbn: isbn || null,
+        materia: materia || null,
+        editorial: editorial || null,
         ubicacion: ubicacion || null,
         stock_total: stockTotal,
         stock_disponible: stockDisponible,

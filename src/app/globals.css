@@ -22,11 +22,11 @@ body {
 
 @layer components {
   .select-dark {
-    @apply appearance-none h-12 px-4 py-2.5 text-base sm:text-lg bg-white border border-gray-300 text-gray-900 rounded-lg pr-12 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer;
+    @apply appearance-none h-12 pl-4 pr-10 py-2.5 text-base sm:text-lg bg-white border border-gray-300 text-gray-900 rounded-lg focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all cursor-pointer;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke-width='2' stroke='%236b7280'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M19 9l-7 7-7-7' /%3E%3C/svg%3E");
-    background-position: right 0.75rem center;
+    background-position: right 0.5rem center;
     background-repeat: no-repeat;
-    background-size: 1.25rem 1.25rem;
+    background-size: 1.1rem 1.1rem;
   }
   
   .input-date-dark {

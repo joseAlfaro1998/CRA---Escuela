@@ -20,8 +20,9 @@ export default function AdminPage() {
   const [perfiles, setPerfiles] = useState([]);
   const [bitacora, setBitacora] = useState([]);
   const [prestamosAdmin, setPrestamosAdmin] = useState([]);
+  const [historialCaja, setHistorialCaja] = useState([]);
+  const [metricasEspacio, setMetricasEspacio] = useState([]);
   const [search, setSearch] = useState("");
-  const [currentUserId, setCurrentUserId] = useState("");
   const [draftRoles, setDraftRoles] = useState({});
   const [newUserNombreCompleto, setNewUserNombreCompleto] = useState("");
   const [newUserEmail, setNewUserEmail] = useState("");
@@ -30,7 +31,7 @@ export default function AdminPage() {
   const [isPending, startTransition] = useTransition();
   const [selectedCard, setSelectedCard] = useState(null);
 
-  const { role: actorRol } = useAuth();
+  const { user, role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
 
   // Carga la bitácora (últimos movimientos) para mostrarlos en la pestaña "Bitácora".
@@ -73,6 +74,65 @@ export default function AdminPage() {
     }
   };
 
+  const cargarHistorialCaja = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("transacciones_caja")
+        .select(`
+          id,
+          created_at,
+          concepto,
+          monto,
+          cantidad,
+          detalle,
+          perfiles:perfil_id (nombre_completo)
+        `)
+        .order("created_at", { ascending: false })
+        .limit(100);
+
+      if (error) {
+        setHistorialCaja([]);
+        return;
+      }
+
+      setHistorialCaja(data || []);
+    } catch {
+      setHistorialCaja([]);
+    }
+  };
+
+  // Carga los préstamos desde la vista admin
+  const cargarMetricasEspacio = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("uso_espacio")
+        .select(`
+          id,
+          fecha_actividad,
+          hora_inicio,
+          hora_fin_real,
+          tipo_uso,
+          profesor,
+          curso,
+          es_pie,
+          estado,
+          perfiles:perfil_id (nombre_completo)
+        `)
+        .order("fecha_actividad", { ascending: false })
+        .order("hora_inicio", { ascending: false })
+        .limit(100);
+
+      if (error) {
+        setMetricasEspacio([]);
+        return;
+      }
+
+      setMetricasEspacio(data || []);
+    } catch {
+      setMetricasEspacio([]);
+    }
+  };
+
   // Carga la lista de usuarios para la pestaña "Usuarios".
   // Nota: se usa una acción de servidor para traer emails desde Auth y mezclar rol/estado desde "perfiles".
   const cargar = async () => {
@@ -94,14 +154,12 @@ export default function AdminPage() {
 
     await cargarBitacora();
     await cargarPrestamosAdmin();
+    await cargarHistorialCaja();
+    await cargarMetricasEspacio();
   };
 
   useEffect(() => {
     cargar();
-    (async () => {
-      const { data } = await supabase.auth.getUser();
-      setCurrentUserId(data?.user?.id ?? "");
-    })();
   }, []);
 
   // Solo Admin puede cambiar roles y crear usuarios.
@@ -277,7 +335,7 @@ export default function AdminPage() {
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 p-4 border-b border-gray-200">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setTab("usuarios")}
@@ -304,6 +362,24 @@ export default function AdminPage() {
               }`}
             >
               Préstamos
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("caja")}
+              className={`px-4 py-2 rounded-lg font-bold min-h-[44px] ${
+                tab === "caja" ? "bg-blue-700 text-white" : "bg-gray-100 text-gray-900 hover:bg-gray-200"
+              }`}
+            >
+              Historial Caja
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("espacio")}
+              className={`px-4 py-2 rounded-lg font-bold min-h-[44px] ${
+                tab === "espacio" ? "bg-blue-700 text-white" : "bg-gray-100 text-gray-900 hover:bg-gray-200"
+              }`}
+            >
+              Métricas Espacio
             </button>
           </div>
 
@@ -424,7 +500,7 @@ export default function AdminPage() {
                         const estado = String(p?.estado ?? "activo");
                         const email = p?.email ? String(p.email) : "";
                         const nombreCompleto = p?.nombre_completo ? String(p.nombre_completo) : "Sin nombre";
-                        const isCurrent = Boolean(currentUserId) && userId === currentUserId;
+                        const isCurrent = Boolean(user?.id) && userId === user.id;
                         return (
                           <tr
                             key={userId}
@@ -517,7 +593,7 @@ export default function AdminPage() {
                     const estado = String(p?.estado ?? "activo");
                     const email = p?.email ? String(p.email) : "";
                     const nombreCompleto = p?.nombre_completo ? String(p.nombre_completo) : "Sin nombre";
-                    const isCurrent = Boolean(currentUserId) && userId === currentUserId;
+                    const isCurrent = Boolean(user?.id) && userId === user.id;
 
                     return (
                         <div key={userId} className={`bg-white border border-gray-200 rounded-xl p-4 shadow-sm space-y-3 ${isCurrent ? "bg-blue-50/20" : ""}`}>
@@ -620,8 +696,8 @@ export default function AdminPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {bitacora.map((b) => {
-                        const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}`);
+                      {bitacora.map((b, idx) => {
+                        const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}-${idx}`);
                         const fecha = b?.fecha ? new Date(b.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
                         const accion = String(b?.accion ?? "—");
                         const entidad = String(b?.entidad ?? "—");
@@ -653,8 +729,8 @@ export default function AdminPage() {
                 </div>
 
                 <div className="block md:hidden space-y-3">
-                  {bitacora.map((b) => {
-                    const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}`);
+                  {bitacora.map((b, idx) => {
+                    const id = String(b?.id ?? `${b?.fecha}-${b?.accion ?? ""}-${idx}`);
                     const fecha = b?.fecha ? new Date(b.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
                     const accion = String(b?.accion ?? "—");
                     const responsable = b?.responsable ? String(b.responsable) : "—";
@@ -709,8 +785,8 @@ export default function AdminPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-gray-100">
-                      {prestamosAdmin.map((p) => {
-                        const id = String(p?.prestamo_id ?? Math.random());
+                      {prestamosAdmin.map((p, idx) => {
+                        const id = String(p?.prestamo_id ?? `p-${idx}`);
                         const fecha = p?.fecha ? new Date(p.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
                         const recurso = p?.recurso_nombre ?? "—";
                         const socio = p?.socio_nombre ?? "—";
@@ -744,8 +820,8 @@ export default function AdminPage() {
                 </div>
 
                 <div className="block md:hidden space-y-3">
-                  {prestamosAdmin.map((p) => {
-                    const id = String(p?.prestamo_id ?? Math.random());
+                  {prestamosAdmin.map((p, idx) => {
+                    const id = String(p?.prestamo_id ?? `p-mobile-${idx}`);
                     const fecha = p?.fecha ? new Date(p.fecha).toLocaleDateString('es-CL', { hour: '2-digit', minute: '2-digit' }) : "—";
                     const entrega = p?.fecha_devolucion_estimada ? new Date(p.fecha_devolucion_estimada).toLocaleDateString('es-CL') : fecha; 
                     const recurso = p?.recurso_nombre ?? "—";
@@ -797,6 +873,210 @@ export default function AdminPage() {
                       </div>
                     );
                   })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* PESTAÑA HISTORIAL DE CAJA */}
+        {tab === "caja" && (
+          <div className="p-4 md:p-4 px-4 pb-24 md:pb-4 space-y-4">
+            {/* Tarjetas Resumen */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-500">Ingresos Totales en Caja</p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">
+                    ${historialCaja.reduce((acc, curr) => acc + Number(curr.monto || 0), 0).toLocaleString("es-CL")}
+                  </p>
+                </div>
+                <div className="bg-emerald-100 p-3 rounded-lg text-emerald-700">
+                  <span className="font-bold text-xl">$</span>
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-500">Transacciones Registradas</p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">
+                    {historialCaja.length}
+                  </p>
+                </div>
+                <div className="bg-blue-100 p-3 rounded-lg text-blue-700">
+                  <span className="font-bold text-xl">#</span>
+                </div>
+              </div>
+            </div>
+
+            {historialCaja.length === 0 ? (
+              <div className="text-slate-500 text-center py-10 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                No hay transacciones registradas.
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto hidden md:block">
+                  <table className="min-w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-700">
+                      <tr>
+                        <th className="py-3 px-4 font-semibold rounded-tl-lg">Fecha</th>
+                        <th className="py-3 px-4 font-semibold">Concepto</th>
+                        <th className="py-3 px-4 font-semibold">Detalle</th>
+                        <th className="py-3 px-4 font-semibold text-right">Cant.</th>
+                        <th className="py-3 px-4 font-semibold text-right">Monto</th>
+                        <th className="py-3 px-4 font-semibold rounded-tr-lg">Responsable</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {historialCaja.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                            {new Date(tx.created_at).toLocaleString("es-CL")}
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-slate-900">{tx.concepto}</td>
+                          <td className="py-3 px-4 text-slate-600">{tx.detalle || "—"}</td>
+                          <td className="py-3 px-4 text-right text-slate-700">{tx.cantidad}</td>
+                          <td className="py-3 px-4 text-right font-bold text-emerald-700">
+                            ${Number(tx.monto || 0).toLocaleString("es-CL")}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">{tx.perfiles?.nombre_completo || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="block md:hidden space-y-3">
+                  {historialCaja.map((tx) => (
+                    <div key={tx.id} className="bg-white border border-slate-200 rounded-lg p-4 shadow-sm flex flex-col gap-2">
+                      <div className="flex justify-between items-start">
+                          <span className="font-bold text-slate-900">{tx.concepto}</span>
+                          <span className="font-black text-emerald-700">${Number(tx.monto || 0).toLocaleString("es-CL")}</span>
+                        </div>
+                      {tx.detalle && <p className="text-sm text-slate-600">{tx.detalle}</p>}
+                      <div className="flex justify-between items-center text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100">
+                        <span>{new Date(tx.created_at).toLocaleString("es-CL")}</span>
+                        <span>{tx.perfiles?.nombre_completo || "—"}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* PESTAÑA MÉTRICAS ESPACIO */}
+        {tab === "espacio" && (
+          <div className="p-4 md:p-4 px-4 pb-24 md:pb-4 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-500">Bloques Agendados Totales</p>
+                  <p className="text-2xl font-black text-slate-900 mt-1">
+                    {metricasEspacio.length}
+                  </p>
+                </div>
+                <div className="bg-purple-100 p-3 rounded-lg text-purple-700">
+                  <span className="font-bold text-xl">📅</span>
+                </div>
+              </div>
+              <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-500">Actividades PIE</p>
+                  <p className="text-2xl font-black text-purple-700 mt-1">
+                    {metricasEspacio.filter(m => m.es_pie).length}
+                  </p>
+                </div>
+                <div className="bg-purple-100 p-3 rounded-lg text-purple-700">
+                  <span className="font-bold text-xl">✨</span>
+                </div>
+              </div>
+            </div>
+
+            {metricasEspacio.length === 0 ? (
+              <div className="text-slate-500 text-center py-10 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                No hay ocupaciones registradas.
+              </div>
+            ) : (
+              <>
+                <div className="overflow-x-auto hidden md:block">
+                  <table className="min-w-full text-sm text-left">
+                    <thead className="bg-slate-100 text-slate-700">
+                      <tr>
+                        <th className="py-3 px-4 font-semibold rounded-tl-lg">Fecha y Hora</th>
+                        <th className="py-3 px-4 font-semibold">Tipo</th>
+                        <th className="py-3 px-4 font-semibold">Profesor</th>
+                        <th className="py-3 px-4 font-semibold">Curso</th>
+                        <th className="py-3 px-4 font-semibold">Programa PIE</th>
+                        <th className="py-3 px-4 font-semibold rounded-tr-lg">Registrado por</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {metricasEspacio.map((req) => (
+                        <tr key={req.id} className="hover:bg-slate-50 transition-colors">
+                          <td className="py-3 px-4 text-slate-600 whitespace-nowrap">
+                            <span className="font-medium">{req.fecha_actividad}</span> <br/>
+                            <span className="text-xs">
+                              {req.hora_inicio?.substring(0, 5) || "--:--"} - {
+                                req.estado === 'activo' ? 'En curso...' : (req.hora_fin_real?.substring(0, 5) || "--:--")
+                              }
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-slate-900">
+                            {req.tipo_uso}
+                            {req.estado === 'finalizado' && (
+                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase tracking-tighter">
+                                Finalizado
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-slate-700">{req.profesor}</td>
+                          <td className="py-3 px-4 text-slate-700">{req.curso}</td>
+                          <td className="py-3 px-4">
+                            {req.es_pie ? (
+                              <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded-md text-xs font-bold">PIE</span>
+                            ) : (
+                              <span className="text-slate-400 text-xs">—</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-4 text-slate-600">{req.perfiles?.nombre_completo || "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="block md:hidden space-y-3">
+                  {metricasEspacio.map((req) => (
+                    <div key={req.id} className={`bg-white border rounded-lg p-4 shadow-sm flex flex-col gap-2 ${req.es_pie ? 'border-purple-200' : 'border-slate-200'}`}>
+                      <div className="flex justify-between items-start">
+                        <div className="flex flex-col">
+                          <span className="font-bold text-slate-900">
+                            {req.tipo_uso}
+                            {req.estado === 'finalizado' && (
+                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 uppercase tracking-tighter">
+                                Finalizado
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-sm font-medium text-slate-600">
+                            {req.hora_inicio?.substring(0, 5) || "--:--"} - {
+                              req.estado === 'activo' ? 'En curso...' : (req.hora_fin_real?.substring(0, 5) || "--:--")
+                            }
+                          </span>
+                        </div>
+                        {req.es_pie && <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded-md text-xs font-bold">PIE</span>}
+                      </div>
+                      <div className="text-sm text-slate-700 mt-1">
+                        <p>🧑‍🏫 {req.profesor}</p>
+                        <p>🎓 {req.curso}</p>
+                      </div>
+                      <div className="flex justify-between items-center text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100">
+                        <span>{req.fecha_actividad}</span>
+                        <span>{req.perfiles?.nombre_completo || "—"}</span>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </>
             )}
