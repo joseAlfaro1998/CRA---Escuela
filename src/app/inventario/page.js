@@ -487,11 +487,11 @@ export default function InventarioPage() {
     createStockTotal < 1;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full">
       {/* Cabecera de la sección con el botón grande para añadir */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+        <div className="min-w-0">
+          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3 leading-tight">
             <BookOpen className="text-blue-700" size={32} aria-hidden="true" />
             Inventario de Libros
           </h2>
@@ -500,8 +500,8 @@ export default function InventarioPage() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-4">
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 w-full flex-1 min-w-0 justify-start sm:justify-end">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 w-full min-w-0">
             <div className="relative w-full sm:w-64">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />

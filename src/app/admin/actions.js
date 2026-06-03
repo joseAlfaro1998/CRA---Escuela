@@ -354,3 +354,58 @@ export async function updateUserStatus(formData) {
 
   return { success: "Estado actualizado." };
 }
+
+export async function updateUserPassword(formData) {
+  const userId = formData.get("userId");
+  const passwordRaw = formData.get("password");
+  const password = typeof passwordRaw === "string" ? passwordRaw : "";
+
+  if (!userId || !password) {
+    return { error: "Datos incompletos." };
+  }
+
+  if (password.length < 6) {
+    return { error: "La contraseña debe tener al menos 6 caracteres." };
+  }
+
+  const supabase = await createClient();
+
+  const { data: actorData, error: actorError } = await supabase.auth.getUser();
+  if (actorError || !actorData?.user) {
+    return { error: "No autorizado." };
+  }
+
+  const { data: actorPerfil, error: actorPerfilError } = await supabase
+    .from("perfiles")
+    .select("rol")
+    .eq("id", actorData.user.id)
+    .single();
+
+  if (actorPerfilError || actorPerfil?.rol !== "admin") {
+    return { error: "No autorizado." };
+  }
+
+  const adminClientRes = getSupabaseAdminClient();
+  if (adminClientRes.error) {
+    return { error: adminClientRes.error };
+  }
+
+  const supabaseAdmin = adminClientRes.supabaseAdmin;
+
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(String(userId), {
+    password,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  await safeLogBitacora(supabase, {
+    actor_id: actorData.user.id,
+    accion: "cambio_password",
+    entidad: "auth.users",
+    entidad_id: String(userId),
+  });
+
+  return { success: "Contraseña actualizada." };
+}

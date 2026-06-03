@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
-import { createUserWithAuth, listUsersForAdmin, updateUserRole, updateUserStatus } from "./actions";
+import { createUserWithAuth, listUsersForAdmin, updateUserPassword, updateUserRole, updateUserStatus } from "./actions";
 
 const ROLE_OPTIONS = [
   { value: "admin", label: "Admin" },
@@ -30,6 +31,13 @@ export default function AdminPage() {
   const [newUserRole, setNewUserRole] = useState("bibliotecario");
   const [isPending, startTransition] = useTransition();
   const [selectedCard, setSelectedCard] = useState(null);
+  const [passwordModal, setPasswordModal] = useState({ isOpen: false, userId: "", email: "", nombre: "" });
+  const [passwordValue, setPasswordValue] = useState("");
+  const [passwordConfirmValue, setPasswordConfirmValue] = useState("");
+  const [isPasswordSaving, setIsPasswordSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const passwordSubmitLockRef = useRef(false);
 
   const { user, role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
@@ -288,6 +296,80 @@ export default function AdminPage() {
   };
 
   const closeModal = () => setSelectedCard(null);
+  const closePasswordModal = () => {
+    setPasswordModal({ isOpen: false, userId: "", email: "", nombre: "" });
+    setPasswordValue("");
+    setPasswordConfirmValue("");
+    setIsPasswordSaving(false);
+    setShowPassword(false);
+    setShowPasswordConfirm(false);
+    passwordSubmitLockRef.current = false;
+  };
+
+  const openPasswordModal = (p) => {
+    const userId = String(p?.id ?? "");
+    const email = p?.email ? String(p.email) : "";
+    const nombre = p?.nombre_completo ? String(p.nombre_completo) : "";
+    setPasswordModal({ isOpen: true, userId, email, nombre });
+    setPasswordValue("");
+    setPasswordConfirmValue("");
+    setIsPasswordSaving(false);
+    setShowPassword(false);
+    setShowPasswordConfirm(false);
+    passwordSubmitLockRef.current = false;
+  };
+
+  const handlePasswordSave = async () => {
+    if (!canEditRoles) return;
+    if (passwordSubmitLockRef.current || isPasswordSaving) return;
+
+    const userId = String(passwordModal?.userId ?? "");
+    const pass1 = String(passwordValue ?? "");
+    const pass2 = String(passwordConfirmValue ?? "");
+
+    if (!userId) {
+      toast.error("Datos incompletos.");
+      return;
+    }
+    if (!pass1 || pass1.length < 6) {
+      toast.error("Contraseña inválida", { description: "La contraseña debe tener al menos 6 caracteres." });
+      return;
+    }
+    if (pass1 !== pass2) {
+      toast.error("Las contraseñas no coinciden.");
+      return;
+    }
+
+    const fd = new FormData();
+    fd.set("userId", userId);
+    fd.set("password", pass1);
+
+    const loadingToast = toast.loading("Actualizando contraseña...");
+    passwordSubmitLockRef.current = true;
+    setIsPasswordSaving(true);
+    try {
+      const res = await updateUserPassword(fd);
+      if (res?.error) {
+        toast.error("No se pudo actualizar la contraseña.", { id: loadingToast, description: res.error });
+        return;
+      }
+      toast.success("Contraseña actualizada.", { id: loadingToast });
+      closePasswordModal();
+    } catch (e) {
+      toast.error("No se pudo actualizar la contraseña.", {
+        id: loadingToast,
+        description: e?.message || "Error inesperado.",
+      });
+    } finally {
+      setIsPasswordSaving(false);
+      passwordSubmitLockRef.current = false;
+    }
+  };
+
+  const passwordsMismatch =
+    Boolean(String(passwordValue ?? "")) &&
+    Boolean(String(passwordConfirmValue ?? "")) &&
+    String(passwordValue) !== String(passwordConfirmValue);
 
   const labelRol = (rol) => {
     const r = String(rol ?? "").trim();
@@ -491,6 +573,7 @@ export default function AdminPage() {
                         <th className="py-3 pr-4">Email</th>
                         <th className="py-3 pr-4">Rol</th>
                         <th className="py-3 pr-4">Estado</th>
+                        <th className="py-3 pr-4">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -579,6 +662,19 @@ export default function AdminPage() {
                                 )}
                               </div>
                             </td>
+                            <td className="py-3 pr-4">
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openPasswordModal(p)}
+                                  disabled={isPending || !canEditRoles}
+                                >
+                                  Contraseña
+                                </Button>
+                              </div>
+                            </td>
                           </tr>
                         );
                       })}
@@ -665,6 +761,17 @@ export default function AdminPage() {
                           ) : (
                              <div className="w-full"></div>
                           )}
+                          {canEditRoles ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="w-full py-2 h-auto col-span-2"
+                              onClick={() => openPasswordModal(p)}
+                              disabled={isPending}
+                            >
+                              Cambiar contraseña
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
                     );
@@ -1132,6 +1239,19 @@ export default function AdminPage() {
                   </div>
                 </div>
               </div>
+              {canEditRoles ? (
+                <div className="pt-2 border-t border-gray-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => openPasswordModal(selectedCard?.data)}
+                    disabled={isPending}
+                  >
+                    Cambiar contraseña
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1208,6 +1328,85 @@ export default function AdminPage() {
               </div>
             </div>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={passwordModal.isOpen}
+        onClose={closePasswordModal}
+        title="Cambiar contraseña"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="text-sm text-gray-600 break-words">
+            {passwordModal.nombre ? passwordModal.nombre : "Usuario"} {passwordModal.email ? `(${passwordModal.email})` : ""}
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-medium text-gray-700">Nueva contraseña</label>
+            <div className="relative">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={passwordValue}
+                onChange={(e) => setPasswordValue(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+                disabled={isPasswordSaving}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                disabled={isPasswordSaving}
+                className="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-medium text-gray-700">Confirmar contraseña</label>
+            <div className="relative">
+              <Input
+                type={showPasswordConfirm ? "text" : "password"}
+                value={passwordConfirmValue}
+                onChange={(e) => setPasswordConfirmValue(e.target.value)}
+                placeholder="Repite la contraseña"
+                disabled={isPasswordSaving}
+                className={`pr-12 ${passwordsMismatch ? "border-red-500 focus-visible:ring-red-600 focus-visible:border-red-600" : ""}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasswordConfirm((v) => !v)}
+                disabled={isPasswordSaving}
+                className="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                aria-label={showPasswordConfirm ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {passwordsMismatch ? (
+              <div className="text-sm font-semibold text-red-700">
+                Las contraseñas no coinciden.
+              </div>
+            ) : null}
+          </div>
+          <div className="flex gap-3 pt-2">
+            <Button type="button" variant="secondary" className="flex-1" onClick={closePasswordModal} disabled={isPasswordSaving}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="flex-1"
+              onClick={handlePasswordSave}
+              disabled={
+                isPasswordSaving ||
+                !String(passwordValue).trim() ||
+                String(passwordValue).length < 6 ||
+                passwordsMismatch
+              }
+            >
+              Guardar
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>
