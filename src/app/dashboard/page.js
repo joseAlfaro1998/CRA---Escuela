@@ -16,27 +16,32 @@ export default async function DashboardPage() {
   let resumenInventario = { total_ejemplares: 0, disponibles_ahora: 0, en_taller: 0 };
   let librosPopulares = [];
   let sociosDeudores = [];
-  let librosEnMantencion = [];
-  let equiposEnMantencion = [];
+  let registrosTaller = []; // Nueva lista unificada
   let metricasEquipos = { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
 
   try {
-    const [prestamos, resumen, populares, deudores, inventarioCompleto, equiposMetricas, todosLosActivos] = await Promise.all([
+    const [prestamos, resumen, populares, deudores, equiposMetricas, tallerData] = await Promise.all([
       prestamosService.obtenerPrestamosActivos(supabase),
       librosService.obtenerResumenInventario(supabase),
       librosService.obtenerLibrosPopulares(supabase),
       sociosService.obtenerSociosDeudores(supabase),
-      librosService.obtenerLibros(supabase),
       activosService.obtenerMetricasDashboard(supabase),
-      activosService.obtenerActivos(supabase)
+      supabase
+        .from("taller_reparacion")
+        .select(`
+          *,
+          libros (titulo, autor),
+          activos (nombre)
+        `)
+        .eq("estado", "En Reparación")
+        .order("fecha_ingreso", { ascending: false })
     ]);
     
     prestamosActivos = prestamos || [];
     resumenInventario = resumen;
     librosPopulares = populares || [];
     sociosDeudores = deudores || [];
-    librosEnMantencion = (inventarioCompleto || []).filter(l => l.stock_en_reparacion > 0);
-    equiposEnMantencion = (todosLosActivos || []).filter(a => a.estado === 'En Mantención');
+    registrosTaller = tallerData?.data || [];
     metricasEquipos = equiposMetricas || { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
   } catch (error) {
     console.error("Error al cargar datos en dashboard:", error);
@@ -79,21 +84,32 @@ export default async function DashboardPage() {
   }).filter(Boolean);
 
   // Calcular porcentaje de disponibilidad (Protección contra división por cero)
+  // INTENCIÓN: Asegurar que la disponibilidad reste los préstamos activos de libros.
+  // POR QUÉ: Para que el KPI sea sensible a cada préstamo realizado y no solo a cambios en el taller.
   const total = resumenInventario?.total_ejemplares || 0;
-  const disponibles = resumenInventario?.disponibles_ahora || 0;
+  
+  const totalLibrosPrestados = (prestamosActivos || [])
+    .filter(p => !!p.libro_id && p.estado !== 'Devuelto')
+    .reduce((acc, p) => acc + (p.cantidad || 1), 0);
+
+  const disponiblesReales = Math.max(0, total - totalLibrosPrestados - (resumenInventario?.en_taller || 0));
+
+  // Usamos Math.floor para que si falta aunque sea 1 libro de 200+, baje a 99% y el usuario vea actividad.
   const porcentajeDisponibilidad = total > 0 
-    ? Math.round((disponibles / total) * 100)
+    ? Math.floor((disponiblesReales / total) * 100)
     : 0;
 
   return (
     <DashboardClientWrapper 
-      resumenInventario={resumenInventario}
+      resumenInventario={{
+        ...resumenInventario,
+        disponibles_ahora: disponiblesReales // Actualizamos el valor para el widget
+      }}
       porcentajeDisponibilidad={porcentajeDisponibilidad}
       alertas={alertas}
       librosPopulares={librosPopulares}
       sociosDeudores={sociosDeudores}
-      librosEnMantencion={librosEnMantencion}
-      equiposEnMantencion={equiposEnMantencion}
+      registrosTaller={registrosTaller}
       metricasEquipos={metricasEquipos}
     />
   );

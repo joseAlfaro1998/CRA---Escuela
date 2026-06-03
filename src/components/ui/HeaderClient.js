@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import Navbar from "./Navbar";
 
 // INTENCIÓN: Envolver el Header en un componente cliente con validación de montado.
@@ -18,30 +19,25 @@ export default function HeaderClient() {
 
   const isLoginPage = pathname === "/login";
 
+  // INTENCIÓN: Evitar parpadeos de estructura durante la hidratación.
+  if (!mounted) {
+    return (
+      <header className="bg-blue-800 text-white p-4 shadow-md sticky top-0 z-50 min-h-[72px] flex items-center">
+        <div className="container mx-auto flex items-center justify-between">
+          <h1 className="text-2xl font-bold tracking-wide">Gestión CRA</h1>
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="bg-blue-800 text-white p-4 shadow-md sticky top-0 z-50 min-h-[72px] flex items-center">
       <div className="container mx-auto flex items-center justify-between">
-        <h1 className="text-2xl font-bold tracking-wide">Gestión CRA</h1>
+        <Link href="/" className="text-2xl font-bold tracking-wide hover:opacity-90 transition-opacity">
+          Gestión CRA
+        </Link>
         
-        {/* Si es la página de login, no mostramos nada (ni skeleton) */}
-        {!isLoginPage && (
-          <>
-            {!mounted ? (
-              <nav aria-label="Cargando navegación" className="flex items-center gap-4">
-                <div className="flex gap-2">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="h-9 w-20 bg-blue-700/30 animate-pulse rounded-md hidden sm:block"></div>
-                  ))}
-                </div>
-                <div className="ml-2 border-l border-blue-600 pl-4">
-                  <div className="h-9 w-16 bg-blue-700/30 animate-pulse rounded-md"></div>
-                </div>
-              </nav>
-            ) : (
-              <Navbar />
-            )}
-          </>
-        )}
+        {!isLoginPage && <Navbar />}
       </div>
     </header>
   );

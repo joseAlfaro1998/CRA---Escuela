@@ -38,29 +38,25 @@ export const prestamosService = {
   },
 
   /**
-   * Registra un nuevo préstamo usando la función RPC realizar_prestamo.
+   * Registra un nuevo préstamo usando la función RPC procesar_prestamo.
    * Esta función es el punto de entrada unificado para libros y equipos.
    */
   async registrarPrestamo(prestamo) {
     const sesion = await this.obtenerSesionActual();
     const actorId = sesion?.data?.session?.user?.id || null;
 
-    const { error } = await clientSupabase.rpc('realizar_prestamo', {
+    const { error } = await clientSupabase.rpc('procesar_prestamo', {
       p_socio_id: prestamo.socio_id,
+      p_perfil_id: actorId,
       p_libro_id: prestamo.libro_id || null,
       p_activo_id: prestamo.activo_id || null,
-      p_fecha_devolucion_estimada: prestamo.fecha_devolucion_estimada,
-      p_actor_id: actorId
+      p_fecha_devolucion: prestamo.fecha_devolucion_estimada,
+      p_cantidad: parseInt(prestamo.cantidad) || 1,
+      p_observaciones: prestamo.observaciones || ""
     });
 
     if (error) {
-      console.error("Error en RPC realizar_prestamo:", error);
-      
-      // Manejo específico del error de stock lanzado por RAISE EXCEPTION en Postgres
-      if (error.message.includes("No hay stock")) {
-        throw new Error("Lo sentimos, no queda stock suficiente para este libro.");
-      }
-      
+      console.error("Error en RPC procesar_prestamo:", error);
       throw new Error(error.message || "Error al procesar el préstamo en el servidor");
     }
 
@@ -81,20 +77,19 @@ export const prestamosService = {
   },
 
   /**
-   * Devuelve un préstamo usando la función RPC procesar_devolucion_con_danos.
-   * Permite registrar libros dañados que pasan a mantención.
+   * Devuelve un préstamo usando la función RPC procesar_devolucion.
    */
-  async devolverPrestamo(prestamoId, libroId, observaciones = "", enviarAReparacion = false, cantidadDanada = 0) {
-    const { error } = await clientSupabase.rpc('procesar_devolucion_con_danos', {
+  async devolverPrestamo(prestamoId) {
+    const sesion = await this.obtenerSesionActual();
+    const actorId = sesion?.data?.session?.user?.id || null;
+
+    const { error } = await clientSupabase.rpc('procesar_devolucion', {
       p_prestamo_id: prestamoId,
-      p_libro_id: libroId,
-      p_observaciones: observaciones,
-      p_enviar_a_reparacion: enviarAReparacion,
-      p_cantidad_danada: parseInt(cantidadDanada)
+      p_perfil_id: actorId
     });
 
     if (error) {
-      console.error("Error en RPC procesar_devolucion_con_danos:", error);
+      console.error("Error en RPC procesar_devolucion:", error);
       throw new Error(error.message || "Error al procesar la devolución en el servidor");
     }
 
@@ -134,20 +129,9 @@ export const prestamosService = {
   },
 
   /**
-   * Devuelve un activo (equipo) usando la función RPC devolver_activo.
+   * Devuelve un activo (equipo) usando la función RPC procesar_devolucion.
    */
-  async devolverActivo(prestamoId, activoId, estadoFinalEquipo) {
-    const { error } = await clientSupabase.rpc('devolver_activo', {
-      p_prestamo_id: prestamoId,
-      p_activo_id: activoId,
-      p_estado_final_equipo: estadoFinalEquipo
-    });
-
-    if (error) {
-      console.error("Error en RPC devolver_activo:", error);
-      throw new Error(error.message || "Error al procesar la devolución de equipo en el servidor");
-    }
-
-    return true;
+  async devolverActivo(prestamoId) {
+    return await this.devolverPrestamo(prestamoId);
   }
 };

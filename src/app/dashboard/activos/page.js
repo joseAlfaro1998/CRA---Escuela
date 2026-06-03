@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { PlusCircle, Search, AlertTriangle, CheckCircle2, XCircle, Pencil, Wrench, Trash2 } from "lucide-react";
+import { PlusCircle, Search, AlertTriangle, CheckCircle2, XCircle, Pencil, Wrench, Trash2, Camera, Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -23,6 +23,7 @@ export default function ActivosPage() {
   const [editBaseline, setEditBaseline] = useState(null);
   const [bajaModal, setBajaModal] = useState({ isOpen: false, activo: null, motivo: "" });
   const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState("Todos"); // "Todos", "Disponible", "Prestado", "En Mantención"
   const [isEditSaving, setIsEditSaving] = useState(false);
 
@@ -102,18 +103,21 @@ export default function ActivosPage() {
       return;
     }
 
-    const loadingToast = toast.loading("Guardando equipo...");
+    const loadingToast = toast.loading("Registrando equipo...");
+    setIsSaving(true);
     try {
       await activosService.agregarActivo(formData);
-      toast.success("¡Equipo agregado correctamente!", { id: loadingToast });
+      toast.success("Equipo registrado.", { id: loadingToast });
       await cargarActivos();
       setIsModalOpen(false);
       setFormData({ nombre: "", tipo: "", numero_serie: "", descripcion: "", estado: "Disponible" });
     } catch (error) {
-      toast.error("Error al guardar", {
+      toast.error("No se pudo registrar.", {
         id: loadingToast,
-        description: error.message || "No se pudo conectar con la base de datos.",
+        description: error.message || "Error al conectar con el servidor.",
       });
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -181,27 +185,27 @@ export default function ActivosPage() {
   const isCreateSaveDisabled = !normalizeText(formData.nombre) || !normalizeText(formData.tipo);
 
   return (
-    <div className="flex flex-col gap-6 max-w-[1600px] mx-auto p-4 md:p-0">
-      {/* Cabecera de la sección */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+    <div className="flex flex-col gap-6 max-w-[1400px] mx-auto p-4 md:p-0">
+      {/* Cabecera de la sección (Light Mode Refactored) */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-            Inventario de Equipos
-          </h2>
-          <p className="text-gray-600 text-lg mt-1">
-            Gestiona datas, notebooks y otros activos tecnológicos.
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+            Gestión de <span className="text-blue-700">Equipos</span>
+          </h1>
+          <p className="text-slate-500 font-medium mt-1">
+            Control de inventario tecnológico y activos del establecimiento.
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-4">
+        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-3">
           <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <div className="relative w-full sm:w-64">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
+                <Search className="h-5 w-5 text-slate-400" aria-hidden="true" />
               </div>
               <Input
                 type="text"
-                placeholder="Buscar por nombre o serie..."
+                placeholder="Buscar equipo o serie..."
                 className="pl-10 w-full"
                 value={searchTerm}
                 onChange={handleSearch}
@@ -210,74 +214,78 @@ export default function ActivosPage() {
             </div>
 
             <select 
-              className="h-10 rounded-md border border-gray-300 bg-white px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="h-10 rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
               value={filtroEstado}
               onChange={(e) => setFiltroEstado(e.target.value)}
               aria-label="Filtrar por estado"
             >
-              <option value="Todos">Todos los equipos</option>
-              <option value="Disponible">Solo Disponibles</option>
+              <option value="Todos">Todos los estados</option>
+              <option value="Disponible">Disponibles</option>
               <option value="Prestado">Prestados</option>
               <option value="En Mantención">En Mantención ⚠️</option>
-              <option value="De Baja">Dados de Baja ❌</option>
+              <option value="De Baja">Fuera de Servicio ❌</option>
             </select>
           </div>
           
           <Button 
             onClick={() => setIsModalOpen(true)}
-            className="w-full sm:w-auto shadow-md bg-blue-700 hover:bg-blue-800"
+            className="w-full sm:w-auto shadow-md bg-blue-700 hover:bg-blue-800 font-bold h-10 px-6"
           >
-            <PlusCircle className="mr-2" size={24} aria-hidden="true" />
+            <PlusCircle className="mr-2" size={20} />
             Agregar Activo
           </Button>
         </div>
       </div>
 
       {/* Vista en Tabla (Desktop) y Cards (Mobile) */}
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         
         {/* Vista Mobile (Cards) */}
-        <div className="md:hidden bg-gray-50 p-3 flex flex-col gap-3">
+        <div className="md:hidden flex flex-col divide-y divide-slate-100">
           {isLoading ? (
-            <div className="bg-white rounded-xl border border-gray-200 p-4"><TableSkeleton rows={5} /></div>
+            <div className="p-4"><TableSkeleton rows={5} /></div>
           ) : activosFiltrados.length === 0 ? (
-            <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-500">
-              No hay equipos registrados con los filtros seleccionados.
+            <div className="p-12 text-center text-slate-500 font-medium bg-slate-50/50">
+              <Search className="mx-auto mb-3 opacity-20" size={48} />
+              No se encontraron equipos registrados.
             </div>
           ) : (
             activosFiltrados.map((activo) => (
               <div
                 key={activo.id}
-                className="bg-white rounded-xl border border-gray-200 shadow-sm p-4 flex flex-col gap-4"
+                className="p-5 flex flex-col gap-4 hover:bg-slate-50 active:bg-slate-100 transition-colors"
               >
                 <div className="flex justify-between items-start gap-3">
                   <div className="flex flex-col min-w-0">
-                    <span className="font-bold text-gray-900 text-base leading-snug break-words">
+                    <span className="font-bold text-slate-900 text-lg leading-tight break-words">
                       {activo.nombre}
                     </span>
-                    <span className="text-sm text-gray-500 break-all">
-                      Serie: {activo.numero_serie || "N/A"}
+                    <span className="text-xs font-mono text-slate-500 mt-1 uppercase tracking-tighter bg-slate-100 px-1.5 py-0.5 rounded border border-slate-200 w-fit">
+                      SN: {activo.numero_serie || "N/A"}
+                    </span>
+                    <span className="text-sm text-slate-500 font-medium mt-1">
+                      {activo.tipo}
                     </span>
                   </div>
                   {(() => {
                     let label = activo.estado;
-                    let style = "bg-green-100 text-green-800";
+                    let style = "bg-emerald-50 text-emerald-700 border-emerald-200";
                     let Icon = CheckCircle2;
 
                     if (label === 'Prestado') {
-                      style = "bg-blue-100 text-blue-800";
-                      Icon = PlusCircle; // Reemplazo visual
+                      style = "bg-blue-50 text-blue-700 border-blue-200";
+                      Icon = PlusCircle;
                     } else if (label === 'En Mantención') {
-                      style = "bg-yellow-100 text-yellow-800";
+                      style = "bg-amber-50 text-amber-700 border-amber-200";
                       Icon = AlertTriangle;
                     } else if (label === 'De Baja') {
-                      style = "bg-gray-100 text-gray-800";
+                      style = "bg-slate-100 text-slate-600 border-slate-300";
                       Icon = XCircle;
                     }
 
                     return (
                       <span
-                        className={`py-1.5 px-2.5 rounded-full text-[10px] font-bold uppercase tracking-wider inline-flex items-center gap-1 shrink-0 ${style}`}
+                        className={`py-1.5 px-2.5 rounded-full text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 shrink-0 border shadow-sm ${style}`}
                       >
                         <Icon size={12} />
                         {label}
@@ -286,14 +294,13 @@ export default function ActivosPage() {
                   })()}
                 </div>
 
-                {/* Las acciones de mantención se movieron al Dashboard */}
-                <div className="flex gap-3">
+                <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    className="flex-1 h-12 rounded-xl border-gray-200 text-gray-900 font-bold active:scale-95"
+                    className="flex-1 h-11 rounded-xl border-slate-200 text-slate-700 font-bold active:scale-95 shadow-sm"
                     onClick={() => openEdit(activo)}
                   >
-                    <Pencil size={18} className="mr-2" /> Editar
+                    <Pencil size={18} className="mr-2" /> Editar Equipo
                   </Button>
                 </div>
               </div>
@@ -303,59 +310,67 @@ export default function ActivosPage() {
 
         {/* Vista Desktop (Table) */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-lg">
-            <thead className="bg-gray-100 text-gray-700 border-b-2 border-gray-300">
+          <table className="w-full text-left">
+            <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
               <tr>
-                <th scope="col" className="px-6 py-4 font-bold">Equipo</th>
-                <th scope="col" className="px-6 py-4 font-bold">Tipo</th>
-                <th scope="col" className="px-6 py-4 font-bold">Nº Serie</th>
-                <th scope="col" className="px-6 py-4 font-bold">Estado</th>
-                <th scope="col" className="px-6 py-4 font-bold text-center">Acciones</th>
+                <th scope="col" className="px-6 py-4 font-bold text-sm uppercase tracking-wider">Equipo</th>
+                <th scope="col" className="px-6 py-4 font-bold text-sm uppercase tracking-wider">Tipo / Serie</th>
+                <th scope="col" className="px-6 py-4 font-bold text-sm uppercase tracking-wider">Estado</th>
+                <th scope="col" className="px-6 py-4 font-bold text-sm uppercase tracking-wider text-center">Acciones</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-200">
+            <tbody className="divide-y divide-slate-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan="5" className="p-0">
-                    <TableSkeleton rows={5} />
+                  <td colSpan="4" className="p-0">
+                    <TableSkeleton rows={8} />
                   </td>
                 </tr>
               ) : activosFiltrados.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-8 text-center text-gray-500">
-                    No hay equipos registrados con los filtros seleccionados.
+                  <td colSpan="4" className="px-6 py-12 text-center text-slate-500 font-medium">
+                    <div className="flex flex-col items-center gap-2">
+                      <Search size={40} className="opacity-20" />
+                      No se encontraron equipos registrados.
+                    </div>
                   </td>
                 </tr>
               ) : (
                 activosFiltrados.map((activo) => (
-                  <tr key={activo.id} className="hover:bg-blue-50 transition-colors">
+                  <tr key={activo.id} className="hover:bg-blue-50/50 transition-colors group">
                     <td className="px-6 py-4">
                       <div className="flex flex-col">
-                        <span className="font-bold text-gray-900">{activo.nombre}</span>
-                        <span className="text-sm text-gray-500">{activo.descripcion || "-"}</span>
+                        <span className="font-bold text-slate-900">{activo.nombre}</span>
+                        <span className="text-sm text-slate-500 font-medium truncate max-w-xs">{activo.descripcion || "Sin descripción"}</span>
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-gray-700">{activo.tipo}</td>
-                    <td className="px-6 py-4 text-gray-700 font-mono text-sm">{activo.numero_serie || "-"}</td>
+                    <td className="px-6 py-4">
+                      <div className="flex flex-col gap-1">
+                        <span className="text-sm font-bold text-slate-700">{activo.tipo}</span>
+                        <span className="text-xs font-mono text-slate-500 bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 w-fit">
+                          {activo.numero_serie || "S/N"}
+                        </span>
+                      </div>
+                    </td>
                     <td className="px-6 py-4">
                       {(() => {
                         let label = activo.estado;
-                        let style = "bg-green-100 text-green-800";
+                        let style = "bg-emerald-50 text-emerald-700 border-emerald-200";
                         let Icon = CheckCircle2;
 
                         if (label === 'Prestado') {
-                          style = "bg-blue-100 text-blue-800";
-                          Icon = PlusCircle; // Reemplazo visual simple
+                          style = "bg-blue-50 text-blue-700 border-blue-200";
+                          Icon = PlusCircle;
                         } else if (label === 'En Mantención') {
-                          style = "bg-amber-100 text-amber-800";
+                          style = "bg-amber-50 text-amber-700 border-amber-200";
                           Icon = AlertTriangle;
                         } else if (label === 'De Baja') {
-                          style = "bg-gray-100 text-gray-800";
+                          style = "bg-slate-100 text-slate-600 border-slate-300";
                           Icon = XCircle;
                         }
 
                         return (
-                          <span className={`py-1 px-3 rounded-full text-xs font-bold inline-flex items-center gap-1 ${style}`}>
+                          <span className={`py-1 px-3 rounded-full text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1 border shadow-sm ${style}`}>
                             <Icon size={12} />
                             {label}
                           </span>
@@ -363,18 +378,16 @@ export default function ActivosPage() {
                       })()}
                     </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center justify-center gap-2 min-w-[60px]">
-                        <div className="w-10 h-10 flex items-center justify-center">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => openEdit(activo)}
-                            className="text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-full h-10 w-10 p-0"
-                            title="Editar"
-                          >
-                            <Pencil size={20} />
-                          </Button>
-                        </div>
+                      <div className="flex items-center justify-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEdit(activo)}
+                          className="text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-full h-10 w-10 p-0 transition-all"
+                          title="Editar Equipo"
+                        >
+                          <Pencil size={18} />
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -385,15 +398,29 @@ export default function ActivosPage() {
         </div>
       </div>
 
-      {/* Modal accesible para agregar equipo */}
+      {/* Modal de Creación (Prioridad SN + Scanning UI) */}
       <Modal 
         isOpen={isModalOpen} 
         onClose={() => setIsModalOpen(false)}
-        title="Registrar Nuevo Equipo"
+        title="Registrar Nuevo Activo"
       >
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5 max-h-[85vh] overflow-y-auto px-1 pb-4">
+          {/* Prioridad: Nº Serie */}
           <div className="flex flex-col gap-2">
-            <label htmlFor="nombre" className="font-bold text-gray-700 text-lg">
+            <label htmlFor="numero_serie" className="font-bold text-slate-700 text-lg flex items-center justify-between">
+              <span>Nº de Serie / Activo</span>
+            </label>
+            <Input 
+              id="numero_serie"
+              value={formData.numero_serie}
+              onChange={(e) => setFormData({ ...formData, numero_serie: e.target.value })}
+              placeholder="Ej. SN-123456789"
+              className="text-lg"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="nombre" className="font-bold text-slate-700 text-lg">
               Nombre del Equipo
             </label>
             <Input 
@@ -401,54 +428,40 @@ export default function ActivosPage() {
               value={formData.nombre}
               onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
               required 
-              placeholder="Ej. Data Proyector Epson Sala 1"
+              placeholder="Ej. Proyector Epson Sala 1"
             />
           </div>
           
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="tipo" className="font-bold text-gray-700 text-lg">
-                Tipo
-              </label>
-              <select 
-                id="tipo"
-                className="w-full select-dark"
-                value={formData.tipo}
-                onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
-                required
-              >
-                <option value="" disabled>
-                  Seleccionar...
-                </option>
-                <option value="Data">Data Proyector</option>
-                <option value="Notebook">Notebook</option>
-                <option value="Parlante">Parlante / Audio</option>
-                <option value="Otro">Otro</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="numero_serie" className="font-bold text-gray-700 text-lg">
-                Número de Serie
-              </label>
-              <Input 
-                id="numero_serie"
-                value={formData.numero_serie}
-                onChange={(e) => setFormData({ ...formData, numero_serie: e.target.value })}
-                placeholder="Ej. SN-12345"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="tipo" className="font-bold text-slate-700 text-lg">
+              Tipo de Activo
+            </label>
+            <select 
+              id="tipo"
+              className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none h-11 font-medium transition-all"
+              value={formData.tipo}
+              onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
+              required
+            >
+              <option value="" disabled>Seleccionar tipo...</option>
+              <option value="Data">Data Proyector</option>
+              <option value="Notebook">Notebook</option>
+              <option value="Tablet">Tablet / iPad</option>
+              <option value="Parlante">Parlante / Audio</option>
+              <option value="Microscopio">Microscopio</option>
+              <option value="Otro">Otro Activo</option>
+            </select>
           </div>
 
           <div className="flex flex-col gap-2">
-            <label htmlFor="descripcion" className="font-bold text-gray-700 text-lg">
+            <label htmlFor="descripcion" className="font-bold text-slate-700 text-lg">
               Descripción / Detalles
             </label>
             <Input 
               id="descripcion"
               value={formData.descripcion}
               onChange={(e) => setFormData({ ...formData, descripcion: e.target.value })}
-              placeholder="Ej. Incluye bolso y cable HDMI"
+              placeholder="Ej. Incluye bolso, control remoto y cable HDMI."
             />
           </div>
 
@@ -457,17 +470,29 @@ export default function ActivosPage() {
               type="button" 
               variant="secondary" 
               onClick={() => setIsModalOpen(false)}
-              className="flex-1"
+              className="flex-1 min-h-[48px] text-slate-700 font-bold"
             >
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" disabled={isCreateSaveDisabled}>
-              Guardar Equipo
+            <Button 
+              type="submit" 
+              className="flex-1 min-h-[48px] bg-blue-700 hover:bg-blue-800 font-bold shadow-md shadow-blue-100 disabled:opacity-50 disabled:cursor-not-allowed" 
+              disabled={isCreateSaveDisabled || isSaving}
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={20} className="animate-spin mr-2" />
+                  <span>Guardando...</span>
+                </>
+              ) : (
+                'Guardar Equipo'
+              )}
             </Button>
           </div>
         </form>
       </Modal>
 
+      {/* Modal de Edición */}
       <Modal
         isOpen={editModal.isOpen}
         onClose={() => {
@@ -475,11 +500,23 @@ export default function ActivosPage() {
           setEditBaseline(null);
           setIsEditSaving(false);
         }}
-        title="Editar Equipo"
+        title="Editar Información de Equipo"
       >
-        <form onSubmit={handleEditSubmit} className="flex flex-col gap-5">
+        <form onSubmit={handleEditSubmit} className="flex flex-col gap-5 max-h-[85vh] overflow-y-auto px-1 pb-4">
           <div className="flex flex-col gap-2">
-            <label htmlFor="edit_nombre" className="font-bold text-gray-700 text-lg">
+            <label htmlFor="edit_numero_serie" className="font-bold text-slate-700 text-lg">
+              Número de Serie
+            </label>
+            <Input
+              id="edit_numero_serie"
+              value={editFormData.numero_serie}
+              onChange={(e) => setEditFormData({ ...editFormData, numero_serie: e.target.value })}
+              className="font-mono"
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_nombre" className="font-bold text-slate-700 text-lg">
               Nombre del Equipo
             </label>
             <Input
@@ -490,67 +527,60 @@ export default function ActivosPage() {
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="flex flex-col gap-2">
-              <label htmlFor="edit_tipo" className="font-bold text-gray-700 text-lg">
-                Tipo
-              </label>
-              <select
-                id="edit_tipo"
-                className="w-full select-dark"
-                value={editFormData.tipo}
-                onChange={(e) => setEditFormData({ ...editFormData, tipo: e.target.value })}
-              >
-                <option value="Data">Data Proyector</option>
-                <option value="Notebook">Notebook</option>
-                <option value="Parlante">Parlante / Audio</option>
-                <option value="Otro">Otro</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <label htmlFor="edit_numero_serie" className="font-bold text-gray-700 text-lg">
-                Número de Serie
-              </label>
-              <Input
-                id="edit_numero_serie"
-                value={editFormData.numero_serie}
-                onChange={(e) => setEditFormData({ ...editFormData, numero_serie: e.target.value })}
-                placeholder="Ej. SN-12345"
-              />
-            </div>
+          <div className="flex flex-col gap-2">
+            <label htmlFor="edit_tipo" className="font-bold text-slate-700 text-lg">
+              Tipo
+            </label>
+            <select
+              id="edit_tipo"
+              className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-2.5 focus:ring-2 focus:ring-blue-500 outline-none h-11 font-medium transition-all"
+              value={editFormData.tipo}
+              onChange={(e) => setEditFormData({ ...editFormData, tipo: e.target.value })}
+              required
+            >
+              <option value="Data">Data Proyector</option>
+              <option value="Notebook">Notebook</option>
+              <option value="Tablet">Tablet / iPad</option>
+              <option value="Parlante">Parlante / Audio</option>
+              <option value="Microscopio">Microscopio</option>
+              <option value="Otro">Otro Activo</option>
+            </select>
           </div>
 
           <div className="flex flex-col gap-2">
-            <label htmlFor="edit_descripcion" className="font-bold text-gray-700 text-lg">
-              Descripción / Detalles
+            <label htmlFor="edit_descripcion" className="font-bold text-slate-700 text-lg">
+              Descripción
             </label>
             <Input
               id="edit_descripcion"
               value={editFormData.descripcion}
               onChange={(e) => setEditFormData({ ...editFormData, descripcion: e.target.value })}
-              placeholder="Ej. Incluye bolso y cable HDMI"
             />
-            {!hasEditChanges ? (
-              <div className="text-sm text-gray-500">No hay cambios para guardar.</div>
-            ) : null}
           </div>
 
-          <div className="flex gap-4 mt-4">
+          <div className="flex gap-4 mt-6">
             <Button
               type="button"
               variant="secondary"
-              onClick={() => {
-                setEditModal({ isOpen: false, activo: null });
-                setEditBaseline(null);
-                setIsEditSaving(false);
-              }}
-              className="flex-1"
+              onClick={() => setEditModal({ isOpen: false, activo: null })}
+              className="flex-1 min-h-[48px] text-slate-700 font-bold"
+              disabled={isEditSaving}
             >
               Cancelar
             </Button>
-            <Button type="submit" className="flex-1" disabled={isEditSaveDisabled}>
-              Guardar Cambios
+            <Button
+              type="submit"
+              className="flex-1 min-h-[48px] bg-blue-700 hover:bg-blue-800 font-bold shadow-md shadow-blue-100 disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={isEditSaveDisabled}
+            >
+              {isEditSaving ? (
+                <>
+                  <Loader2 size={20} className="animate-spin mr-2" />
+                  <span>Actualizando...</span>
+                </>
+              ) : (
+                'Guardar Cambios'
+              )}
             </Button>
           </div>
         </form>

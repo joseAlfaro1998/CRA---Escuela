@@ -69,3 +69,33 @@ export const capitalizeFirstLetter = (str) => {
   if (!str) return '';
   return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
 };
+
+/**
+ * Formatea una fecha de manera amigable (ej: "Hace 3 días" o "DD-MM-YYYY").
+ * Maneja desfases de zona horaria comparando el inicio del día.
+ */
+export const formatFriendlyDate = (dateString) => {
+  if (!dateString) return "Sin registros recientes";
+  
+  const date = new Date(dateString);
+  const now = new Date();
+  
+  // Normalizar ambas fechas a la medianoche (hora local) para comparar días naturales
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const startOfNow = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  
+  // Diferencia en milisegundos
+  const diffInMs = startOfNow - startOfDate;
+  const diffInDays = Math.round(diffInMs / (1000 * 60 * 60 * 24));
+
+  // Si diffInDays es negativo (por desfase de horas en el mismo día), lo tratamos como "Hoy"
+  if (diffInDays <= 0) return "Hoy";
+  if (diffInDays === 1) return "Ayer";
+  if (diffInDays < 7) return `Hace ${diffInDays} días`;
+  
+  return date.toLocaleDateString('es-CL', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  });
+};

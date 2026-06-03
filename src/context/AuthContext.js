@@ -18,6 +18,7 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     let mounted = true;
 
+    // INTENCIÓN: Recuperar el rol del usuario desde la tabla 'perfiles'.
     const fetchRole = async (userId) => {
       try {
         const { data, error } = await supabase
@@ -35,23 +36,20 @@ export const AuthProvider = ({ children }) => {
       return null;
     };
 
+    // INTENCIÓN: Sincronizar el estado del usuario y su rol.
     const handleAuthStateChange = async (session) => {
       if (!mounted) return;
 
       const currentUser = session?.user ?? null;
       
       if (currentUser) {
-        // Primero seteamos el usuario y quitamos el estado de carga
-        // para que la interfaz sea responsiva de inmediato.
         setUser(currentUser);
-        setLoading(false);
-
-        // Luego buscamos el rol en segundo plano.
-        fetchRole(currentUser.id).then(userRole => {
-          if (mounted) {
-            setRole(userRole);
-          }
-        });
+        // Buscamos el rol y una vez obtenido, quitamos el loading
+        const userRole = await fetchRole(currentUser.id);
+        if (mounted) {
+          setRole(userRole);
+          setLoading(false);
+        }
       } else {
         setUser(null);
         setRole(null);
@@ -61,29 +59,28 @@ export const AuthProvider = ({ children }) => {
       }
     };
 
-    // INTENCIÓN: Escuchar cambios de sesión y sincronizar estado.
-    // POR QUÉ: onAuthStateChange dispara un evento inicial con la sesión actual,
-    // lo que simplifica la lógica y evita llamadas duplicadas.
+    // INTENCIÓN: Inicialización proactiva de la sesión.
+    // POR QUÉ: Algunos navegadores o condiciones de red pueden retrasar onAuthStateChange.
+    // getSession() asegura que tengamos una respuesta inmediata al montar el componente.
+    const initializeAuth = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      await handleAuthStateChange(session);
+    };
+
+    initializeAuth();
+
+    // Escuchamos cambios futuros (login, logout, token refresh)
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (_event, session) => {
         handleAuthStateChange(session);
       }
     );
 
-    // Fallback de seguridad: si después de 2 segundos sigue cargando, forzar revisión.
-    const timeout = setTimeout(async () => {
-      if (mounted && loading) {
-        const { data: { session } } = await supabase.auth.getSession();
-        handleAuthStateChange(session);
-      }
-    }, 2000);
-
     return () => {
       mounted = false;
       subscription.unsubscribe();
-      clearTimeout(timeout);
     };
-  }, []); // El array de dependencias debe estar vacío para evitar suscripciones infinitas
+  }, []);
 
   return (
     <AuthContext.Provider value={{ user, role, loading }}>

@@ -3,7 +3,7 @@
 import { useAuth } from "@/context/AuthContext";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Home, BookOpen, Handshake, Users, Menu, X, LogOut, Monitor } from "lucide-react";
+import { Home, BookOpen, Handshake, Users, Menu, X, LogOut, Monitor, Banknote, Calendar } from "lucide-react";
 import { useState } from "react";
 import { logout } from "@/app/login/actions";
 
@@ -12,7 +12,22 @@ export default function BottomNav() {
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
-  if (pathname === "/login" || loading || !user) return null;
+  if (pathname === "/login") return null;
+
+  if (loading) {
+    return (
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 z-50 flex justify-around items-center h-[72px] px-2 pb-[env(safe-area-inset-bottom)]">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div key={i} className="flex flex-col items-center justify-center w-full gap-2">
+            <div className="w-8 h-8 bg-gray-100 animate-pulse rounded-full"></div>
+            <div className="w-10 h-2 bg-gray-100 animate-pulse rounded"></div>
+          </div>
+        ))}
+      </nav>
+    );
+  }
+
+  if (!user) return null;
 
   // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
   const canSeeAdminPanel = role === "admin";
@@ -23,6 +38,7 @@ export default function BottomNav() {
     { href: "/dashboard/activos", label: "Equipos", icon: Monitor },
     { href: "/prestamos", label: "Préstamos", icon: Handshake },
     { href: "/socios", label: "Socios", icon: Users },
+    { href: "/caja", label: "Caja", icon: Banknote },
   ];
 
   return (
@@ -81,6 +97,16 @@ export default function BottomNav() {
             </div>
             
             <ul className="flex flex-col gap-2">
+              <li>
+                <Link 
+                  href="/agenda" 
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex items-center gap-4 p-4 min-h-[44px] bg-purple-50 text-purple-700 rounded-xl font-bold active:bg-purple-100 transition-colors"
+                >
+                  <Calendar size={24} />
+                  Agenda BiblioCRA
+                </Link>
+              </li>
               {canSeeAdminPanel && (
                 <li>
                   <Link 

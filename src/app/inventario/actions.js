@@ -10,6 +10,8 @@ export async function agregarLibroAction(libro) {
     p_isbn: libro.isbn,
     p_titulo: libro.titulo,
     p_autor: libro.autor,
+    p_materia: libro.materia || null,
+    p_editorial: libro.editorial || null,
     p_ubicacion: libro.ubicacion,
     p_stock_total: parseInt(libro.stock_total)
   });
