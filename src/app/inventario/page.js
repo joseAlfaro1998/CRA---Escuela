@@ -500,8 +500,8 @@ export default function InventarioPage() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-4 w-full flex-1 min-w-0 justify-start sm:justify-end">
-          <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 w-full min-w-0">
+        <div className="flex flex-col items-end gap-3 w-full sm:w-auto">
+          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <div className="relative w-full sm:w-64">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                 <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
@@ -544,7 +544,7 @@ export default function InventarioPage() {
             </select>
           </div>
           
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto justify-end">
             {/* Botón secundario para Carga Masiva */}
             <Button 
               variant="outline"
