@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { registrarUsoEspacioAction, finalizarActividadAction } from "./actions";
 import { Calendar, Clock, User, CheckCircle2, BookOpen, Users, Sparkles, Loader2, LogOut, Search, Check, SlidersHorizontal } from "lucide-react";
@@ -14,6 +15,7 @@ import { CURSOS_MARTA_BRUNET } from "@/utils/constants";
 // para alinearse con el flujo de consumo manual (iniciar actividad -> finalizar manual).
 export default function AgendaClientWrapper({ ocupacionHoy }) {
   const { user } = useAuth();
+  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [finishingId, setFinishingId] = useState(null);
   const [profesores, setProfesores] = useState([]);
@@ -98,6 +100,7 @@ export default function AgendaClientWrapper({ ocupacionHoy }) {
         tipo_uso: "Evaluación PIE",
         es_pie: true
       });
+      router.refresh();
     } catch (error) {
       toast.error(error.message || "Error al registrar reserva", { id: loadingToast });
     } finally {
@@ -114,6 +117,7 @@ export default function AgendaClientWrapper({ ocupacionHoy }) {
     try {
       await finalizarActividadAction(id);
       toast.success("Actividad finalizada", { id: loadingToast });
+      router.refresh();
     } catch (error) {
       toast.error(error.message || "Error al finalizar actividad", { id: loadingToast });
     } finally {

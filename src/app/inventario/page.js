@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { PlusCircle, BookOpen, Search, Eye, Pencil, AlertTriangle, CheckCircle2, XCircle, Info, Wrench, Camera, Loader2, FileSpreadsheet, TrendingUp, Copy, Calendar, Hash, MapPin, Layers, Activity } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -41,6 +41,8 @@ export default function InventarioPage() {
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isbnLookup, setIsbnLookup] = useState({ status: "idle", motivo: "", mensaje: "" });
+  const createSubmitLockRef = useRef(false);
+  const editSubmitLockRef = useRef(false);
   
   // Estado para el formulario adaptado al esquema SQL
   const [formData, setFormData] = useState({ 
@@ -67,6 +69,11 @@ export default function InventarioPage() {
   });
 
   const normalizeText = (value) => String(value ?? "").trim();
+  const getPctDisponible = (libro) => {
+    const raw = Number(libro?.porcentaje_disponible);
+    if (!Number.isFinite(raw)) return 0;
+    return Math.max(0, Math.min(100, raw));
+  };
   const resetCreateForm = () => {
     // Limpia el formulario de "Agregar libro" para que no queden datos pegados si se cerró el modal.
     setFormData({ titulo: "", autor: "", isbn: "", materia: "", editorial: "", ubicacion: "", stock_total: 1 });
@@ -167,7 +174,7 @@ export default function InventarioPage() {
     // Filtro por estado de stock
     if (filtroStock !== "Todos") {
       filtrados = filtrados.filter(libro => {
-        const pct = libro.porcentaje_disponible;
+        const pct = getPctDisponible(libro);
         if (filtroStock === "Agotado") return pct === 0;
         if (filtroStock === "Stock Crítico") return pct > 0 && pct <= 50;
         if (filtroStock === "Disponible") return pct > 50;
@@ -199,6 +206,7 @@ export default function InventarioPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (createSubmitLockRef.current || isCreateSaving) return;
 
     // Validación simple antes de enviar a la base de datos.
     // La idea es prevenir errores comunes (campos vacíos / ISBN con formato raro).
@@ -232,6 +240,7 @@ export default function InventarioPage() {
       return;
     }
 
+    createSubmitLockRef.current = true;
     const loadingToast = toast.loading("Guardando libro...");
     setIsCreateSaving(true);
     try {
@@ -265,6 +274,7 @@ export default function InventarioPage() {
       // setLibros((prev) => [...prev, { ...formData, stock_disponible: formData.stock_total, id: Date.now() }]);
     } finally {
       setIsCreateSaving(false);
+      createSubmitLockRef.current = false;
     }
   };
 
@@ -394,6 +404,7 @@ export default function InventarioPage() {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    if (editSubmitLockRef.current || isEditSaving) return;
     const minStock = (parseInt(editFormData.cantidad_prestados) || 0) + (parseInt(editFormData.stock_en_reparacion) || 0);
     const stockTotal = parseInt(editFormData.stock_total) || 0;
 
@@ -404,6 +415,7 @@ export default function InventarioPage() {
       return;
     }
 
+    editSubmitLockRef.current = true;
     const loadingToast = toast.loading("Guardando cambios...");
     setIsEditSaving(true);
     try {
@@ -431,6 +443,7 @@ export default function InventarioPage() {
       });
     } finally {
       setIsEditSaving(false);
+      editSubmitLockRef.current = false;
     }
   };
 
@@ -474,11 +487,11 @@ export default function InventarioPage() {
     createStockTotal < 1;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full">
       {/* Cabecera de la sección con el botón grande para añadir */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
+        <div className="min-w-0">
+          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3 leading-tight">
             <BookOpen className="text-blue-700" size={32} aria-hidden="true" />
             Inventario de Libros
           </h2>
@@ -487,7 +500,7 @@ export default function InventarioPage() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-4">
+        <div className="flex flex-col items-end gap-3 w-full sm:w-auto">
           <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
             <div className="relative w-full sm:w-64">
               <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
@@ -531,7 +544,7 @@ export default function InventarioPage() {
             </select>
           </div>
           
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto justify-end">
             {/* Botón secundario para Carga Masiva */}
             <Button 
               variant="outline"
@@ -622,7 +635,7 @@ export default function InventarioPage() {
                       </div>
 
                       {(() => {
-                        const pct = libro.porcentaje_disponible;
+                        const pct = getPctDisponible(libro);
                         let style = "bg-emerald-50 text-emerald-700 border-emerald-200";
                         if (pct === 0) style = "bg-red-50 text-red-700 border-red-200";
                         else if (pct <= 50) style = "bg-amber-50 text-amber-700 border-amber-200";
@@ -733,18 +746,18 @@ export default function InventarioPage() {
                       <div className="flex flex-col gap-2 w-32">
                         <div className="flex justify-between text-[10px] font-black text-slate-600 uppercase tracking-tighter">
                           <span>{libro.stock_disponible} / {libro.stock_total}</span>
-                          <span className={libro.porcentaje_disponible <= 20 ? 'text-red-600' : ''}>
-                            {libro.porcentaje_disponible}%
+                          <span className={getPctDisponible(libro) <= 20 ? 'text-red-600' : ''}>
+                            {getPctDisponible(libro)}%
                           </span>
                         </div>
                         <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden border border-slate-200">
                           <div 
                             className={`h-full transition-all duration-700 ${
-                              libro.porcentaje_disponible > 50 ? 'bg-emerald-500' :
-                              libro.porcentaje_disponible >= 20 ? 'bg-amber-500' :
+                              getPctDisponible(libro) > 50 ? 'bg-emerald-500' :
+                              getPctDisponible(libro) >= 20 ? 'bg-amber-500' :
                               'bg-red-500'
                             }`}
-                            style={{ width: `${libro.porcentaje_disponible}%` }}
+                            style={{ width: `${getPctDisponible(libro)}%` }}
                           />
                         </div>
                         {libro.stock_en_reparacion > 0 && (
@@ -794,6 +807,8 @@ export default function InventarioPage() {
         isOpen={isModalOpen} 
         onClose={() => {
           setIsModalOpen(false);
+          setIsCreateSaving(false);
+          createSubmitLockRef.current = false;
           resetCreateForm();
         }}
         title="Registrar Nuevo Libro"
@@ -954,6 +969,8 @@ export default function InventarioPage() {
               variant="secondary" 
               onClick={() => {
                 setIsModalOpen(false);
+                setIsCreateSaving(false);
+                createSubmitLockRef.current = false;
                 resetCreateForm();
               }}
               className="flex-1 min-h-[48px] text-zinc-700 font-bold"
@@ -1203,6 +1220,7 @@ export default function InventarioPage() {
           setEditModal({ isOpen: false, libro: null });
           setEditBaseline(null);
           setIsEditSaving(false);
+          editSubmitLockRef.current = false;
         }}
         title="Editar Libro"
       >
@@ -1332,6 +1350,7 @@ export default function InventarioPage() {
                 setEditModal({ isOpen: false, libro: null });
                 setEditBaseline(null);
                 setIsEditSaving(false);
+                editSubmitLockRef.current = false;
               }}
               className="flex-1"
             >

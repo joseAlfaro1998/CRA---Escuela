@@ -12,7 +12,7 @@ export const metadata = {
 export default async function AgendaPage() {
   const supabase = await createClient();
   
-  const hoy = new Date().toISOString().split('T')[0];
+  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
 
   // Ejecutar consulta directa filtrando solo las actividades activas
   const { data: ocupacionHoy, error } = await supabase

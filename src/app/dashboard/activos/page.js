@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { PlusCircle, Search, AlertTriangle, CheckCircle2, XCircle, Pencil, Wrench, Trash2, Camera, Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +26,8 @@ export default function ActivosPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState("Todos"); // "Todos", "Disponible", "Prestado", "En Mantención"
   const [isEditSaving, setIsEditSaving] = useState(false);
+  const createSubmitLockRef = useRef(false);
+  const editSubmitLockRef = useRef(false);
 
   // Estado para el formulario
   const [formData, setFormData] = useState({ 
@@ -93,6 +95,7 @@ export default function ActivosPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (createSubmitLockRef.current || isSaving) return;
     const nombre = normalizeText(formData.nombre);
     const tipo = normalizeText(formData.tipo);
 
@@ -103,6 +106,7 @@ export default function ActivosPage() {
       return;
     }
 
+    createSubmitLockRef.current = true;
     const loadingToast = toast.loading("Registrando equipo...");
     setIsSaving(true);
     try {
@@ -118,6 +122,7 @@ export default function ActivosPage() {
       });
     } finally {
       setIsSaving(false);
+      createSubmitLockRef.current = false;
     }
   };
 
@@ -141,6 +146,8 @@ export default function ActivosPage() {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    if (editSubmitLockRef.current || isEditSaving) return;
+    editSubmitLockRef.current = true;
     const loadingToast = toast.loading("Guardando cambios...");
     setIsEditSaving(true);
     try {
@@ -163,6 +170,7 @@ export default function ActivosPage() {
       });
     } finally {
       setIsEditSaving(false);
+      editSubmitLockRef.current = false;
     }
   };
 
@@ -401,7 +409,11 @@ export default function ActivosPage() {
       {/* Modal de Creación (Prioridad SN + Scanning UI) */}
       <Modal 
         isOpen={isModalOpen} 
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          setIsSaving(false);
+          createSubmitLockRef.current = false;
+        }}
         title="Registrar Nuevo Activo"
       >
         <form onSubmit={handleSubmit} className="flex flex-col gap-5 max-h-[85vh] overflow-y-auto px-1 pb-4">
@@ -469,7 +481,11 @@ export default function ActivosPage() {
             <Button 
               type="button" 
               variant="secondary" 
-              onClick={() => setIsModalOpen(false)}
+              onClick={() => {
+                setIsModalOpen(false);
+                setIsSaving(false);
+                createSubmitLockRef.current = false;
+              }}
               className="flex-1 min-h-[48px] text-slate-700 font-bold"
             >
               Cancelar
@@ -499,6 +515,7 @@ export default function ActivosPage() {
           setEditModal({ isOpen: false, activo: null });
           setEditBaseline(null);
           setIsEditSaving(false);
+          editSubmitLockRef.current = false;
         }}
         title="Editar Información de Equipo"
       >
@@ -562,7 +579,12 @@ export default function ActivosPage() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setEditModal({ isOpen: false, activo: null })}
+              onClick={() => {
+                setEditModal({ isOpen: false, activo: null });
+                setEditBaseline(null);
+                setIsEditSaving(false);
+                editSubmitLockRef.current = false;
+              }}
               className="flex-1 min-h-[48px] text-slate-700 font-bold"
               disabled={isEditSaving}
             >

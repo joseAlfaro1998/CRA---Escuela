@@ -1,18 +1,53 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
-import { createUserWithAuth, listUsersForAdmin, updateUserRole, updateUserStatus } from "./actions";
+import { createUserWithAuth, listUsersForAdmin, updateUserPassword, updateUserRole, updateUserStatus } from "./actions";
 
 const ROLE_OPTIONS = [
   { value: "admin", label: "Admin" },
   { value: "bibliotecario", label: "Bibliotecaria/o" },
 ];
+
+function Label({ className = "", ...props }) {
+  return (
+    <label
+      className={`text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${className}`}
+      {...props}
+    />
+  );
+}
+
+function Switch({ checked, onCheckedChange, disabled, className = "", ...props }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
+      onClick={() => {
+        if (disabled) return;
+        onCheckedChange?.(!checked);
+      }}
+      disabled={disabled}
+      className={`peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? "bg-purple-600 border-purple-600 focus-visible:ring-purple-500" : "bg-slate-200 border-slate-300 focus-visible:ring-slate-300"
+      } ${className}`}
+      {...props}
+    >
+      <span
+        className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-lg ring-0 transition-transform ${
+          checked ? "translate-x-5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
 
 export default function AdminPage() {
   const [tab, setTab] = useState("usuarios");
@@ -30,6 +65,13 @@ export default function AdminPage() {
   const [newUserRole, setNewUserRole] = useState("bibliotecario");
   const [isPending, startTransition] = useTransition();
   const [selectedCard, setSelectedCard] = useState(null);
+  const [passwordModal, setPasswordModal] = useState({ isOpen: false, userId: "", email: "", nombre: "" });
+  const [passwordValue, setPasswordValue] = useState("");
+  const [passwordConfirmValue, setPasswordConfirmValue] = useState("");
+  const [isPasswordSaving, setIsPasswordSaving] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const passwordSubmitLockRef = useRef(false);
 
   const { user, role: actorRol } = useAuth();
   const supabase = useMemo(() => createClient(), []);
@@ -288,6 +330,80 @@ export default function AdminPage() {
   };
 
   const closeModal = () => setSelectedCard(null);
+  const closePasswordModal = () => {
+    setPasswordModal({ isOpen: false, userId: "", email: "", nombre: "" });
+    setPasswordValue("");
+    setPasswordConfirmValue("");
+    setIsPasswordSaving(false);
+    setShowPassword(false);
+    setShowPasswordConfirm(false);
+    passwordSubmitLockRef.current = false;
+  };
+
+  const openPasswordModal = (p) => {
+    const userId = String(p?.id ?? "");
+    const email = p?.email ? String(p.email) : "";
+    const nombre = p?.nombre_completo ? String(p.nombre_completo) : "";
+    setPasswordModal({ isOpen: true, userId, email, nombre });
+    setPasswordValue("");
+    setPasswordConfirmValue("");
+    setIsPasswordSaving(false);
+    setShowPassword(false);
+    setShowPasswordConfirm(false);
+    passwordSubmitLockRef.current = false;
+  };
+
+  const handlePasswordSave = async () => {
+    if (!canEditRoles) return;
+    if (passwordSubmitLockRef.current || isPasswordSaving) return;
+
+    const userId = String(passwordModal?.userId ?? "");
+    const pass1 = String(passwordValue ?? "");
+    const pass2 = String(passwordConfirmValue ?? "");
+
+    if (!userId) {
+      toast.error("Datos incompletos.");
+      return;
+    }
+    if (!pass1 || pass1.length < 6) {
+      toast.error("Contraseña inválida", { description: "La contraseña debe tener al menos 6 caracteres." });
+      return;
+    }
+    if (pass1 !== pass2) {
+      toast.error("Las contraseñas no coinciden.");
+      return;
+    }
+
+    const fd = new FormData();
+    fd.set("userId", userId);
+    fd.set("password", pass1);
+
+    const loadingToast = toast.loading("Actualizando contraseña...");
+    passwordSubmitLockRef.current = true;
+    setIsPasswordSaving(true);
+    try {
+      const res = await updateUserPassword(fd);
+      if (res?.error) {
+        toast.error("No se pudo actualizar la contraseña.", { id: loadingToast, description: res.error });
+        return;
+      }
+      toast.success("Contraseña actualizada.", { id: loadingToast });
+      closePasswordModal();
+    } catch (e) {
+      toast.error("No se pudo actualizar la contraseña.", {
+        id: loadingToast,
+        description: e?.message || "Error inesperado.",
+      });
+    } finally {
+      setIsPasswordSaving(false);
+      passwordSubmitLockRef.current = false;
+    }
+  };
+
+  const passwordsMismatch =
+    Boolean(String(passwordValue ?? "")) &&
+    Boolean(String(passwordConfirmValue ?? "")) &&
+    String(passwordValue) !== String(passwordConfirmValue);
 
   const labelRol = (rol) => {
     const r = String(rol ?? "").trim();
@@ -490,7 +606,7 @@ export default function AdminPage() {
                         <th className="py-3 pr-4">Usuario</th>
                         <th className="py-3 pr-4">Email</th>
                         <th className="py-3 pr-4">Rol</th>
-                        <th className="py-3 pr-4">Estado</th>
+                        <th className="py-3 pr-4">Acciones</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -537,46 +653,49 @@ export default function AdminPage() {
                                     </option>
                                   ))}
                                 </select>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
-                                  disabled={
-                                    isPending ||
-                                    !canEditRoles ||
-                                    !String(draftRoles?.[userId] ?? "").trim() ||
-                                    String(draftRoles?.[userId]) === rol
-                                  }
-                                >
-                                  Aplicar
-                                </Button>
                               </div>
                             </td>
                             <td className="py-3 pr-4">
-                              <div className="flex items-center gap-3">
-                                <span
-                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
-                                    estado === "activo"
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      : "bg-red-50 text-red-700 border-red-200"
-                                  }`}
-                                >
-                                  {estado}
-                                </span>
-                                {!isCurrent && canEditRoles && (
-                                  <button
+                              <div className="flex items-center justify-between gap-4 min-w-[420px]">
+                                <div className="flex items-center gap-3">
+                                  <Switch
+                                    checked={estado === "activo"}
+                                    onCheckedChange={() => handleStatusToggle(userId, estado)}
+                                    disabled={isPending || !canEditRoles || isCurrent}
+                                  />
+                                  <Label className={estado === "activo" ? "text-emerald-700" : "text-slate-600"}>
+                                    Estado: {estado === "activo" ? "Activo" : "Inactivo"}
+                                  </Label>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <Button
                                     type="button"
-                                    onClick={() => handleStatusToggle(userId, estado)}
-                                    disabled={isPending}
-                                    className={`text-sm font-semibold transition-colors ${
-                                      estado === "activo" 
-                                        ? "text-red-500 hover:text-red-700" 
-                                        : "text-emerald-500 hover:text-emerald-700"
-                                    }`}
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => openPasswordModal(p)}
+                                    disabled={isPending || !canEditRoles}
+                                    className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
                                   >
-                                    {estado === "activo" ? "Deshabilitar" : "Habilitar"}
-                                  </button>
-                                )}
+                                    <KeyRound size={16} />
+                                    Contraseña
+                                  </Button>
+
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
+                                    disabled={
+                                      isPending ||
+                                      !canEditRoles ||
+                                      !String(draftRoles?.[userId] ?? "").trim() ||
+                                      String(draftRoles?.[userId]) === rol
+                                    }
+                                    className="bg-purple-600 hover:bg-purple-700 focus:ring-purple-500"
+                                  >
+                                    Aplicar
+                                  </Button>
+                                </div>
                               </div>
                             </td>
                           </tr>
@@ -653,18 +772,33 @@ export default function AdminPage() {
                           </Button>
 
                           {!isCurrent && canEditRoles ? (
-                            <Button
-                              type="button"
-                              variant={estado === "activo" ? "destructive" : "outline"}
-                              className={`w-full py-2 h-auto ${estado !== "activo" ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-700" : ""}`}
-                              onClick={() => handleStatusToggle(userId, estado)}
-                              disabled={isPending}
-                            >
-                              {estado === "activo" ? "Deshabilitar" : "Habilitar"}
-                            </Button>
+                            <div className="col-span-2 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50">
+                              <div className="flex items-center gap-3">
+                                <Switch
+                                  checked={estado === "activo"}
+                                  onCheckedChange={() => handleStatusToggle(userId, estado)}
+                                  disabled={isPending || !canEditRoles || isCurrent}
+                                />
+                                <Label className={estado === "activo" ? "text-emerald-700" : "text-slate-600"}>
+                                  Estado: {estado === "activo" ? "Activo" : "Inactivo"}
+                                </Label>
+                              </div>
+                            </div>
                           ) : (
                              <div className="w-full"></div>
                           )}
+                          {canEditRoles ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="w-full py-2 h-auto col-span-2 flex items-center justify-center gap-2 border-slate-200 text-slate-700 hover:bg-slate-50"
+                              onClick={() => openPasswordModal(p)}
+                              disabled={isPending}
+                            >
+                              <KeyRound size={16} />
+                              Cambiar contraseña
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
                     );
@@ -1132,6 +1266,19 @@ export default function AdminPage() {
                   </div>
                 </div>
               </div>
+              {canEditRoles ? (
+                <div className="pt-2 border-t border-gray-100">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => openPasswordModal(selectedCard?.data)}
+                    disabled={isPending}
+                  >
+                    Cambiar contraseña
+                  </Button>
+                </div>
+              ) : null}
             </div>
           )}
 
@@ -1208,6 +1355,85 @@ export default function AdminPage() {
               </div>
             </div>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={passwordModal.isOpen}
+        onClose={closePasswordModal}
+        title="Cambiar contraseña"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="text-sm text-gray-600 break-words">
+            {passwordModal.nombre ? passwordModal.nombre : "Usuario"} {passwordModal.email ? `(${passwordModal.email})` : ""}
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-medium text-gray-700">Nueva contraseña</label>
+            <div className="relative">
+              <Input
+                type={showPassword ? "text" : "password"}
+                value={passwordValue}
+                onChange={(e) => setPasswordValue(e.target.value)}
+                placeholder="Mínimo 6 caracteres"
+                disabled={isPasswordSaving}
+                className="pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                disabled={isPasswordSaving}
+                className="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="text-sm font-medium text-gray-700">Confirmar contraseña</label>
+            <div className="relative">
+              <Input
+                type={showPasswordConfirm ? "text" : "password"}
+                value={passwordConfirmValue}
+                onChange={(e) => setPasswordConfirmValue(e.target.value)}
+                placeholder="Repite la contraseña"
+                disabled={isPasswordSaving}
+                className={`pr-12 ${passwordsMismatch ? "border-red-500 focus-visible:ring-red-600 focus-visible:border-red-600" : ""}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasswordConfirm((v) => !v)}
+                disabled={isPasswordSaving}
+                className="absolute inset-y-0 right-0 px-3 text-gray-500 hover:text-gray-800 disabled:opacity-50"
+                aria-label={showPasswordConfirm ? "Ocultar contraseña" : "Mostrar contraseña"}
+              >
+                {showPasswordConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            {passwordsMismatch ? (
+              <div className="text-sm font-semibold text-red-700">
+                Las contraseñas no coinciden.
+              </div>
+            ) : null}
+          </div>
+          <div className="flex gap-3 pt-2">
+            <Button type="button" variant="secondary" className="flex-1" onClick={closePasswordModal} disabled={isPasswordSaving}>
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="flex-1"
+              onClick={handlePasswordSave}
+              disabled={
+                isPasswordSaving ||
+                !String(passwordValue).trim() ||
+                String(passwordValue).length < 6 ||
+                passwordsMismatch
+              }
+            >
+              Guardar
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>
