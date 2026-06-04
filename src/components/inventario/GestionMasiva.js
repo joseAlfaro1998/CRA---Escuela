@@ -14,6 +14,8 @@ export default function GestionMasiva() {
   const [isUploading, setIsUploading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [reporte, setReporte] = useState(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState("");
   const { user } = useAuth();
   const supabase = createClient();
 
@@ -84,59 +86,59 @@ export default function GestionMasiva() {
 
   // INTENCIÓN: Leer el archivo cargado y delegar el procesamiento masivo a la RPC de Supabase.
   // POR QUÉ: Alivia la carga del cliente y asegura una sincronización atómica y rápida en el servidor.
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const procesarArchivo = async (file) => {
+    if (!file || isUploading) return;
+    setSelectedFileName(String(file?.name ?? ""));
     setIsUploading(true);
     setReporte(null);
     const loadingToast = toast.loading("Enviando datos al servidor para sincronización...");
 
     try {
-      const reader = new FileReader();
-      reader.onload = async (evt) => {
-        try {
-          const bstr = evt.target.result;
-          const wb = XLSX.read(bstr, { type: "binary" });
-          const wsname = wb.SheetNames[0];
-          const ws = wb.Sheets[wsname];
-          const data = XLSX.utils.sheet_to_json(ws);
+      const name = String(file.name || "").toLowerCase();
+      const isCsv = name.endsWith(".csv") || file.type === "text/csv";
+      const wb = isCsv
+        ? XLSX.read(await file.text(), { type: "string" })
+        : XLSX.read(await file.arrayBuffer(), { type: "array" });
 
-          if (!data || data.length === 0) {
-            throw new Error("El archivo está vacío o no tiene el formato correcto.");
-          }
+      const wsname = wb.SheetNames[0];
+      const ws = wb.Sheets[wsname];
+      const data = XLSX.utils.sheet_to_json(ws, { defval: "" });
 
-          let perfilId = user?.id;
-          if (!perfilId) {
-            const { data: { session } } = await supabase.auth.getSession();
-            perfilId = session?.user?.id;
-          }
+      if (!data || data.length === 0) {
+        throw new Error("El archivo está vacío o no tiene el formato correcto.");
+      }
 
-          // INTENCIÓN: Delegar toda la lógica de comparación y actualización a la RPC optimizada.
-          // POR QUÉ: Es mucho más rápido procesar miles de registros directamente en la base de datos que uno por uno en el cliente.
-          const { data: rpcData, error: rpcError } = await supabase.rpc('importar_libros_masivo', {
-            p_libros_json: data,
-            p_perfil_id: perfilId
-          });
+      let perfilId = user?.id;
+      if (!perfilId) {
+        const { data: auth } = await supabase.auth.getSession();
+        perfilId = auth?.session?.user?.id;
+      }
 
-          if (rpcError) throw rpcError;
+      const { data: rpcData, error: rpcError } = await supabase.rpc("importar_libros_masivo", {
+        p_libros_json: data,
+        p_perfil_id: perfilId,
+      });
 
-          // La RPC retorna un objeto con { insertados, actualizados, omitidos }
-          setReporte(rpcData);
-          toast.success("Sincronización masiva finalizada exitosamente", { id: loadingToast });
-        } catch (err) {
-          console.error("Error en procesamiento masivo:", err);
-          toast.error("Error al procesar el archivo.", { id: loadingToast, description: err.message });
-        } finally {
-          setIsUploading(false);
-          e.target.value = null;
-        }
-      };
-      reader.readAsBinaryString(file);
-    } catch (error) {
+      if (rpcError) throw rpcError;
+
+      setReporte(rpcData);
+      toast.success("Sincronización masiva finalizada exitosamente", { id: loadingToast });
+    } catch (err) {
+      console.error("Error en procesamiento masivo:", err);
+      toast.error("Error al procesar el archivo.", {
+        id: loadingToast,
+        description: err?.message || "No se pudo procesar el archivo.",
+      });
+    } finally {
       setIsUploading(false);
-      toast.error("Error al leer el archivo.", { id: loadingToast, description: error.message });
     }
+  };
+
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    await procesarArchivo(file);
+    e.target.value = null;
   };
 
   return (
@@ -166,7 +168,37 @@ export default function GestionMasiva() {
       <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
         <h3 className="text-lg font-bold text-slate-900 mb-4">Cargar Archivo</h3>
         
-        <label className={`block border-dashed border-2 border-slate-300 rounded-xl p-6 text-center cursor-pointer transition-colors ${isUploading ? 'bg-slate-50 opacity-70 cursor-not-allowed' : 'hover:bg-slate-50 hover:border-slate-400'}`}>
+        <label
+          className={`block border-dashed border-2 rounded-xl p-6 text-center cursor-pointer transition-colors ${
+            isUploading
+              ? "bg-slate-50 opacity-70 cursor-not-allowed border-slate-300"
+              : dragActive
+              ? "bg-slate-50 border-slate-500"
+              : "border-slate-300 hover:bg-slate-50 hover:border-slate-400"
+          }`}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isUploading) setDragActive(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!isUploading) setDragActive(true);
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragActive(false);
+          }}
+          onDrop={async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setDragActive(false);
+            const file = e.dataTransfer?.files?.[0];
+            if (file) await procesarArchivo(file);
+          }}
+        >
           <div className="flex flex-col items-center justify-center space-y-2">
             <div className="p-3 bg-blue-50 text-blue-600 rounded-full">
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -174,7 +206,11 @@ export default function GestionMasiva() {
               </svg>
             </div>
             <span className="text-sm font-medium text-slate-700">
-              {isUploading ? "Guardando registros en la base de datos..." : "Haz clic para seleccionar o arrastra un archivo CSV/Excel"}
+              {isUploading
+                ? "Guardando registros en la base de datos..."
+                : selectedFileName
+                ? `Archivo seleccionado: ${selectedFileName}`
+                : "Haz clic para seleccionar o arrastra un archivo CSV/Excel"}
             </span>
             <span className="text-xs text-slate-500">Solo archivos .csv o .xlsx</span>
           </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +14,40 @@ const ROLE_OPTIONS = [
   { value: "admin", label: "Admin" },
   { value: "bibliotecario", label: "Bibliotecaria/o" },
 ];
+
+function Label({ className = "", ...props }) {
+  return (
+    <label
+      className={`text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 ${className}`}
+      {...props}
+    />
+  );
+}
+
+function Switch({ checked, onCheckedChange, disabled, className = "", ...props }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={Boolean(checked)}
+      onClick={() => {
+        if (disabled) return;
+        onCheckedChange?.(!checked);
+      }}
+      disabled={disabled}
+      className={`peer inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+        checked ? "bg-purple-600 border-purple-600 focus-visible:ring-purple-500" : "bg-slate-200 border-slate-300 focus-visible:ring-slate-300"
+      } ${className}`}
+      {...props}
+    >
+      <span
+        className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-lg ring-0 transition-transform ${
+          checked ? "translate-x-5" : "translate-x-0.5"
+        }`}
+      />
+    </button>
+  );
+}
 
 export default function AdminPage() {
   const [tab, setTab] = useState("usuarios");
@@ -572,7 +606,6 @@ export default function AdminPage() {
                         <th className="py-3 pr-4">Usuario</th>
                         <th className="py-3 pr-4">Email</th>
                         <th className="py-3 pr-4">Rol</th>
-                        <th className="py-3 pr-4">Estado</th>
                         <th className="py-3 pr-4">Acciones</th>
                       </tr>
                     </thead>
@@ -620,59 +653,49 @@ export default function AdminPage() {
                                     </option>
                                   ))}
                                 </select>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
-                                  disabled={
-                                    isPending ||
-                                    !canEditRoles ||
-                                    !String(draftRoles?.[userId] ?? "").trim() ||
-                                    String(draftRoles?.[userId]) === rol
-                                  }
-                                >
-                                  Aplicar
-                                </Button>
                               </div>
                             </td>
                             <td className="py-3 pr-4">
-                              <div className="flex items-center gap-3">
-                                <span
-                                  className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border shadow-sm transition-colors ${
-                                    estado === "activo"
-                                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                      : "bg-red-50 text-red-700 border-red-200"
-                                  }`}
-                                >
-                                  {estado}
-                                </span>
-                                {!isCurrent && canEditRoles && (
-                                  <button
+                              <div className="flex items-center justify-between gap-4 min-w-[420px]">
+                                <div className="flex items-center gap-3">
+                                  <Switch
+                                    checked={estado === "activo"}
+                                    onCheckedChange={() => handleStatusToggle(userId, estado)}
+                                    disabled={isPending || !canEditRoles || isCurrent}
+                                  />
+                                  <Label className={estado === "activo" ? "text-emerald-700" : "text-slate-600"}>
+                                    Estado: {estado === "activo" ? "Activo" : "Inactivo"}
+                                  </Label>
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                  <Button
                                     type="button"
-                                    onClick={() => handleStatusToggle(userId, estado)}
-                                    disabled={isPending}
-                                    className={`text-sm font-semibold transition-colors ${
-                                      estado === "activo" 
-                                        ? "text-red-500 hover:text-red-700" 
-                                        : "text-emerald-500 hover:text-emerald-700"
-                                    }`}
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => openPasswordModal(p)}
+                                    disabled={isPending || !canEditRoles}
+                                    className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
                                   >
-                                    {estado === "activo" ? "Deshabilitar" : "Habilitar"}
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                            <td className="py-3 pr-4">
-                              <div className="flex items-center gap-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openPasswordModal(p)}
-                                  disabled={isPending || !canEditRoles}
-                                >
-                                  Contraseña
-                                </Button>
+                                    <KeyRound size={16} />
+                                    Contraseña
+                                  </Button>
+
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => handleRoleSave(userId, String(draftRoles?.[userId] ?? rol))}
+                                    disabled={
+                                      isPending ||
+                                      !canEditRoles ||
+                                      !String(draftRoles?.[userId] ?? "").trim() ||
+                                      String(draftRoles?.[userId]) === rol
+                                    }
+                                    className="bg-purple-600 hover:bg-purple-700 focus:ring-purple-500"
+                                  >
+                                    Aplicar
+                                  </Button>
+                                </div>
                               </div>
                             </td>
                           </tr>
@@ -749,15 +772,18 @@ export default function AdminPage() {
                           </Button>
 
                           {!isCurrent && canEditRoles ? (
-                            <Button
-                              type="button"
-                              variant={estado === "activo" ? "destructive" : "outline"}
-                              className={`w-full py-2 h-auto ${estado !== "activo" ? "text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-700" : ""}`}
-                              onClick={() => handleStatusToggle(userId, estado)}
-                              disabled={isPending}
-                            >
-                              {estado === "activo" ? "Deshabilitar" : "Habilitar"}
-                            </Button>
+                            <div className="col-span-2 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50">
+                              <div className="flex items-center gap-3">
+                                <Switch
+                                  checked={estado === "activo"}
+                                  onCheckedChange={() => handleStatusToggle(userId, estado)}
+                                  disabled={isPending || !canEditRoles || isCurrent}
+                                />
+                                <Label className={estado === "activo" ? "text-emerald-700" : "text-slate-600"}>
+                                  Estado: {estado === "activo" ? "Activo" : "Inactivo"}
+                                </Label>
+                              </div>
+                            </div>
                           ) : (
                              <div className="w-full"></div>
                           )}
@@ -765,10 +791,11 @@ export default function AdminPage() {
                             <Button
                               type="button"
                               variant="outline"
-                              className="w-full py-2 h-auto col-span-2"
+                              className="w-full py-2 h-auto col-span-2 flex items-center justify-center gap-2 border-slate-200 text-slate-700 hover:bg-slate-50"
                               onClick={() => openPasswordModal(p)}
                               disabled={isPending}
                             >
+                              <KeyRound size={16} />
                               Cambiar contraseña
                             </Button>
                           ) : null}
