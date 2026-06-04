@@ -1,128 +1,189 @@
-# Sistema de Gestión CRA - Escuela 📚
+# 🚀 Sistema de Gestión BiblioCRA - Escuela
 
-Este proyecto es una plataforma integral para la gestión de Centros de Recursos para el Aprendizaje (CRA) en entornos escolares. Su propósito social es democratizar el acceso a la lectura y la cultura, ofreciendo una herramienta robusta pero extremadamente ligera, diseñada específicamente para funcionar en **hardware antiguo** y garantizando la **máxima accesibilidad (A11y)** para encargados con movilidad reducida.
-
----
-
-## 🚀 Stack Tecnológico
-
-| Tecnología                  | Propósito            | Razón de elección                                                   |
-| :---                        | :---                 | :---                                                                |
-| **Next.js 15 (App Router)** | Framework Frontend   | SSR para rendimiento óptimo y manejo eficiente de rutas.            |
-| **Supabase (BaaS)**         | Base de Datos y Auth | PostgreSQL escalable y gestión de sesiones sin servidores complejos.|
-| **Tailwind CSS**            | Estilizado UI        | Diseño rápido, sin peso extra de librerías de componentes masivas.  |
-| **Lucide React**            | Iconografía          | Conjunto de iconos ligero y altamente personalizable.               |
+<p align="center">
+  <strong>Plataforma integral para la administración de Centros de Recursos para el Aprendizaje (CRA)</strong><br>
+  <em>Optimizada para la eficiencia operativa, accesibilidad universal y rendimiento en hardware de diversas generaciones.</em>
+</p>
 
 ---
 
-## 🔄 Flujo del Sistema
+## 📋 Descripción General
 
-El sistema opera bajo un flujo de seguridad estricto y una arquitectura de permisos basada en roles:
+El **Sistema de Gestión BiblioCRA** es una solución tecnológica diseñada para modernizar y simplificar la administración de bibliotecas escolares. Su propósito principal es democratizar el acceso a la cultura y la lectura mediante una herramienta robusta que centraliza el control de inventario, préstamos, finanzas menores y ocupación de espacios. 
 
-1.  **Autenticación:** El usuario ingresa mediante correo y contraseña en el módulo `/login`.
-2.  **Verificación de Rol:** El `middleware` de Next.js consulta el perfil del usuario para validar su rol (`admin` o `bibliotecario`).
-3.  **Acceso a Módulos:**
-    *   **Inventario:** Gestión completa de libros, stock y ubicaciones.
-    *   **Socios:** Administración de alumnos, profesores.
-    *   **Préstamos:** Registro y control de fechas de devolución.
+El proyecto destaca por su enfoque en la **inclusión (A11y)**, permitiendo que encargados con movilidad reducida operen el sistema con facilidad, y por su **arquitectura ligera**, garantizando fluidez incluso en equipos con recursos limitados.
 
 ---
 
-## 🛠️ Guía de Inicio Rápido
+## �️ Stack Tecnológico
 
-Sigue estos pasos para levantar el entorno de desarrollo local:
+<table width="100%">
+  <thead>
+    <tr>
+      <th align="left">Capa</th>
+      <th align="left">Tecnología</th>
+      <th align="left">Versión</th>
+      <th align="left">Propósito</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Frontend</strong></td>
+      <td>Next.js (App Router)</td>
+      <td>^15.5.15</td>
+      <td>Framework React para SSR y rendimiento optimizado.</td>
+    </tr>
+    <tr>
+      <td><strong>Interfaz</strong></td>
+      <td>React</td>
+      <td>^19.0.0</td>
+      <td>Biblioteca base para la construcción de UI declarativa.</td>
+    </tr>
+    <tr>
+      <td><strong>Estilos</strong></td>
+      <td>Tailwind CSS</td>
+      <td>^3.4.1</td>
+      <td>Framework de utilidades CSS para diseño responsivo y ligero.</td>
+    </tr>
+    <tr>
+      <td><strong>Backend / DB</strong></td>
+      <td>Supabase (BaaS)</td>
+      <td>^2.49.1</td>
+      <td>PostgreSQL, Autenticación y Almacenamiento en tiempo real.</td>
+    </tr>
+    <tr>
+      <td><strong>Iconografía</strong></td>
+      <td>Lucide React</td>
+      <td>^0.477.0</td>
+      <td>Set de iconos vectoriales consistentes y ligeros.</td>
+    </tr>
+    <tr>
+      <td><strong>Escaneo</strong></td>
+      <td>ZXing Browser</td>
+      <td>^0.1.5</td>
+      <td>Lector de códigos de barras e ISBN mediante cámara.</td>
+    </tr>
+    <tr>
+      <td><strong>PWA</strong></td>
+      <td>Next-PWA</td>
+      <td>^10.2.9</td>
+      <td>Capacidad de instalación como aplicación de escritorio/móvil.</td>
+    </tr>
+  </tbody>
+</table>
 
-1.  **Clonar el repositorio:**
-    ```bash
-    git clone [url-del-repositorio]
+---
+
+## � Arquitectura y Estructura del Proyecto
+
+El proyecto sigue una estructura modular y escalable basada en los estándares de Next.js 15:
+
+```text
+CRA---Escuela/
+├── public/              # Recursos estáticos (iconos, manifest, sw)
+├── src/
+│   ├── app/             # Rutas y Vistas (App Router)
+│   │   ├── admin/       # Panel de administración
+│   │   ├── agenda/      # Gestión de uso de sala
+│   │   ├── caja/        # Registro de transacciones menores
+│   │   ├── dashboard/   # Panel de control y KPIs
+│   │   ├── inventario/  # Gestión de libros y catálogo
+│   │   ├── prestamos/   # Operativa central de préstamos
+│   │   └── socios/      # Administración de usuarios (alumnos/profesores)
+│   ├── components/      # Componentes de UI reutilizables
+│   │   ├── ui/          # Elementos base (Button, Input, Modal)
+│   │   └── inventario/  # Componentes específicos de gestión
+│   ├── services/        # Capa de servicios (Lógica de negocio y Supabase)
+│   ├── context/         # Estado global (Autenticación y Sesión)
+│   ├── utils/           # Clientes Supabase, helpers y constantes
+│   └── hooks/           # Custom hooks para lógica compartida
+```
+
+---
+
+## 💻 Funcionalidades por Vista
+
+### 1. Dashboard Principal
+*   **Descripción General:** Centro de control proactivo que muestra información crítica al iniciar sesión.
+*   **Acciones:** Monitoreo de alertas de vencimiento, visualización de libros populares y seguimiento de deudores.
+*   **Datos:** KPIs de disponibilidad real, contadores de equipos en taller y notificaciones de atrasos con código de colores.
+
+### 2. Préstamos
+*   **Descripción General:** Módulo operativo para la circulación de recursos.
+*   **Acciones:** Registro de salidas (libros/equipos), procesamiento de devoluciones, cálculo automático de fechas y gestión de unidades dañadas.
+*   **Datos:** Listado de préstamos activos con indicadores de tiempo y filtros por curso o materia.
+
+### 3. Libros (Inventario)
+*   **Descripción General:** Administración del catálogo bibliográfico institucional.
+*   **Acciones:** Alta de libros mediante escaneo de ISBN (OpenLibrary API), gestión de stock, ubicación en estanterías y procesamiento masivo de datos.
+*   **Datos:** Estado de stock (Crítico/Agotado) y estadísticas de rotación por ejemplar.
+
+### 4. Equipos (Activos)
+*   **Descripción General:** Control de activos tecnológicos (tablets, proyectores, notebooks).
+*   **Acciones:** Registro por número de serie, gestión de estados de mantenimiento y bajas justificadas.
+*   **Datos:** Inventario técnico con trazabilidad individual de cada equipo.
+
+### 5. Socios
+*   **Descripción General:** Gestión de la comunidad escolar autorizada.
+*   **Acciones:** Registro de alumnos y profesores, validación automática de RUT chileno y asignación de cursos.
+*   **Datos:** Directorio searchable por nombre o RUT con segmentación pedagógica.
+
+### 6. Caja
+*   **Descripción General:** Control de ingresos menores por servicios del CRA.
+*   **Acciones:** Registro de cobros por impresiones, fotocopias e insumos de oficina.
+*   **Datos:** Resumen diario de recaudación agrupado por concepto.
+
+### 7. Agenda
+*   **Descripción General:** Coordinación de espacios físicos y actividades pedagógicas.
+*   **Acciones:** Reserva de sala, registro de clases PIE y control de tiempos de ocupación.
+*   **Datos:** Cronograma diario de actividades con estados en tiempo real.
+
+### 8. Panel Admin
+*   **Descripción General:** Configuración avanzada y supervisión de seguridad.
+*   **Acciones:** Gestión de cuentas de usuario, asignación de roles (Admin/Bibliotecario), reset de contraseñas y auditoría vía Bitácora.
+*   **Datos:** Logs de movimientos del sistema y métricas consolidadas mensuales.
+
+---
+
+## ⚙️ Requisitos Previos e Instalación
+
+### Requisitos Técnicos
+- **Node.js:** >= 24.0.0 (LTS recomendada)
+- **NPM:** Incluido con Node.js
+
+### Pasos para Instalación
+
+1.  **Clonación del Repositorio:**
+    ```powershell
+    git clone https://github.com/usuario/CRA---Escuela.git
     cd CRA---Escuela
     ```
 
-2.  **Instalar dependencias:**
-    ```bash
+2.  **Instalación de Dependencias:**
+    ```powershell
     npm install
     ```
-    En Windows (PowerShell), si te aparece el error de `npm.ps1` (scripts deshabilitados), usa:
-    ```powershell
-    npm.cmd install
-    ```
-    Alternativa (habilitar scripts solo para tu usuario):
-    ```powershell
-    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-    ```
 
-3.  **Configurar variables de entorno:**
-    Crea un archivo `.env.local` en la raíz del proyecto con las siguientes llaves (solicítalas al Lead Dev):
+3.  **Configuración de Entorno:**
+    Crea un archivo `.env.local` en la raíz basándote en el archivo de ejemplo:
     ```env
-    NEXT_PUBLIC_SUPABASE_URL=tu_url_de_supabase
-    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=tu_anon_key_de_supabase
+    NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+    NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-clave-anonima-publica
     ```
 
-4.  **Ejecutar en desarrollo:**
-    ```bash
+4.  **Ejecución en Desarrollo:**
+    ```powershell
     npm run dev
     ```
+    El sistema estará disponible en [http://localhost:3000](http://localhost:3000).
 
 ---
 
-## 🛠️ Guía de Contribución y Git Flow
+## 👥 Roles de Usuario y Permisos
 
-Para mantener la integridad del código y facilitar la colaboración, todos los desarrolladores deben seguir este flujo de trabajo:
+El sistema implementa una seguridad basada en perfiles (`Role-Based Access Control`):
 
-### 1. Ramas Principales
-
-*   **`main`**: Código de producción (desplegado en servidor). **Solo el Líder Técnico** realiza merges aquí.
-*   **`develop`**: Rama de integración. Todos los desarrolladores deben partir desde aquí.
-
-### 2. Flujo de Trabajo (Comandos)
-
-1.  **Iniciar una tarea:** Asegúrate de estar en `develop` y tener lo último:
-    ```bash
-    git checkout develop
-    git pull origin develop
-    ```
-2.  **Crear tu rama de tarea:** Usa el prefijo `feature/` seguido de un nombre descriptivo:
-    ```bash
-    git checkout -b feature/nombre-de-tu-tarea
-    ```
-3.  **Subir cambios:** Al terminar, sube tu rama al repositorio:
-    ```bash
-    git push -u origin feature/nombre-de-tu-tarea
-    ```
-4.  **Pull Request (PR):** Abre un PR desde tu rama hacia `develop` para revisión del Líder Técnico.
-
-### 3. Estándares de Código
-
-*   **Entorno:** El proyecto utiliza **Node.js 24 LTS**. Asegúrate de usar la versión correcta.
-    ```bash
-    node -v
-    ```
-*   **Seguridad:** Jamás subas el archivo `.env`. Solicita las credenciales de Supabase directamente al Líder Técnico.
-*   **Validación:** Antes de abrir un PR, es obligatorio verificar que el proyecto compile correctamente:
-    ```bash
-    npm run build
-    ```
-    Si el build falla, el PR no será revisado.
-
----
-
-## 📂 Arquitectura de Carpetas
-
-El proyecto sigue una separación de responsabilidades clara para facilitar el mantenimiento a largo plazo:
-
-*   **`src/services/`**: Capa lógica de comunicación. Aquí reside la "inteligencia" que habla con Supabase (ej: `librosService.js`).
-*   **`src/components/`**: Componentes de UI modulares. Priorizan elementos nativos de HTML y Tailwind para ser accesibles.
-*   **`src/lib/`**: Configuraciones base y utilidades compartidas.
-*   **`src/app/`**: Rutas y vistas principales del sistema utilizando el App Router de Next.js.
-
----
-
-### ✅ Sugerencias (Lo que SÍ hacer)
-*   **Componentes de Servidor (RSC):** Úsalos por defecto para reducir la carga de JavaScript en el navegador del cliente.
-*   **Touch Targets:** Todo botón o elemento interactivo debe tener un tamaño mínimo de **44x44px** para facilitar su uso a personas con movilidad reducida.
-*   **Contraste Alto:** Mantener siempre una relación de contraste adecuada para que el texto sea legible en monitores antiguos.
-
-### ❌ Evitar (Lo que NO hacer)
-*   **Exponer Secretos:** Jamás subas el archivo `.env.local` al repositorio.
-*   **Librerías Pesadas:** No instales librerías de UI masivas (como MUI o Bootstrap). Si necesitas un componente, constrúyelo con Tailwind o usa Radix UI.
-*   **Saltar Seguridad:** Nunca omitas la verificación de roles en las nuevas rutas; usa el middleware para proteger el acceso.
+| Rol | Capacidades Principales |
+| :--- | :--- |
+| **Administrador** | Acceso total, gestión de usuarios, auditoría de bitácora, reportes globales y cambio de roles. |
+| **Bibliotecario** | Operativa diaria: préstamos, inventario, socios, caja y agenda. No puede gestionar otros usuarios. |
