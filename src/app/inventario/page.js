@@ -41,6 +41,7 @@ export default function InventarioPage() {
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [isbnLookup, setIsbnLookup] = useState({ status: "idle", motivo: "", mensaje: "" });
+  const haBuscadoExterno = useRef(false);
   const createSubmitLockRef = useRef(false);
   const editSubmitLockRef = useRef(false);
   
@@ -91,15 +92,42 @@ export default function InventarioPage() {
   }, [searchTerm, filtroStock, filtroMateria, libros]);
 
   useEffect(() => {
-    if (detalleModal.isOpen && detalleModal.libro?.isbn) {
-      fetchExtraData(detalleModal.libro.isbn);
-      fetchLibroStats(detalleModal.libro.id);
-    } else if (!detalleModal.isOpen) {
+    // Si el modal está cerrado, reseteamos el control de búsqueda y salimos.
+    if (!detalleModal.isOpen) {
+      haBuscadoExterno.current = false;
       setExtraData({ loading: false, data: null });
       setTotalPrestamos(0);
       setUltimaRotacion(null);
+      return;
     }
-  }, [detalleModal.isOpen, detalleModal.libro]);
+
+    // Si el modal está abierto y tenemos un ISBN para buscar...
+    if (detalleModal.libro?.isbn) {
+      // INTENCIÓN: Lógica Local-first para ahorro de consultas (Plan Gratuito).
+      // Si el libro ya tiene descripción o portada en la base de datos, los usamos directamente.
+      if (detalleModal.libro.descripcion || detalleModal.libro.portada_url) {
+        setExtraData({ 
+          loading: false, 
+          data: {
+            description: detalleModal.libro.descripcion,
+            pageCount: detalleModal.libro.paginas,
+            thumbnail: detalleModal.libro.portada_url,
+            publishedDate: detalleModal.libro.anio_publicacion,
+            fromDB: true
+          } 
+        });
+      } else if (!haBuscadoExterno.current) {
+        // Solo si no hay datos locales Y no hemos buscado externamente en este ciclo,
+        // consultamos las APIs externas (Google Books es prioridad).
+        fetchExtraData(detalleModal.libro.isbn, detalleModal.libro.id);
+      } else {
+        // Si ya buscamos y no encontramos nada, nos aseguramos de apagar el loading.
+        setExtraData(prev => ({ ...prev, loading: false }));
+      }
+      
+      fetchLibroStats(detalleModal.libro.id);
+    }
+  }, [detalleModal.isOpen, detalleModal.libro?.id]);
 
   const fetchLibroStats = async (libroId) => {
     if (!libroId) return;
@@ -126,20 +154,85 @@ export default function InventarioPage() {
     }
   };
 
-  const fetchExtraData = async (isbn) => {
+  const fetchExtraData = async (isbn, libroId) => {
+    if (haBuscadoExterno.current) return;
+    haBuscadoExterno.current = true;
+    
     setExtraData(prev => ({ ...prev, loading: true }));
     try {
-      const res = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`);
-      const data = await res.json();
-      const bookKey = `ISBN:${isbn}`;
-      if (data[bookKey]) {
-        setExtraData({ loading: false, data: data[bookKey] });
+      // 1. Intentar con Google Books API primero
+      const googleApiKey = process.env.NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY;
+      let metadata = null;
+      
+      if (googleApiKey) {
+        const googleRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&key=${googleApiKey}`);
+        const googleData = await googleRes.json();
+        
+        if (googleData.totalItems > 0 && googleData.items[0]?.volumeInfo?.description) {
+          const info = googleData.items[0].volumeInfo;
+          metadata = {
+            description: info.description,
+            pageCount: info.pageCount || null,
+            thumbnail: info.imageLinks?.thumbnail ? info.imageLinks.thumbnail.replace('http://', 'https://') : null,
+            publishedDate: info.publishedDate || null
+          };
+        }
+      }
+
+      // 2. Fallback: Open Library si Google no trajo resultados o descripción
+      if (!metadata) {
+        const olRes = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`);
+        const olData = await olRes.json();
+        const bookKey = `ISBN:${isbn}`;
+        
+        if (olData && olData[bookKey]) {
+          const info = olData[bookKey];
+          metadata = {
+            description: info.excerpts?.[0]?.text || info.notes || null,
+            pageCount: info.number_of_pages || null,
+            thumbnail: info.cover?.medium || null,
+            publishedDate: info.publish_date || null
+          };
+        }
+      }
+
+      if (metadata) {
+        setExtraData({ loading: false, data: { ...metadata, fromAPI: true } });
+        
+        // 3. Persistir en la base de datos (Supabase)
+        // Actualizamos SIEMPRE que encontremos metadata para asegurar que los datos viejos
+        // de Open Library se reemplacen por los nuevos de Google Books.
+        if (libroId) {
+          const supabase = createClient();
+          await supabase
+            .from('libros')
+            .update({
+              descripcion: metadata.description || null,
+              portada_url: metadata.thumbnail || null,
+              paginas: metadata.pageCount || null,
+              anio_publicacion: metadata.publishedDate || null
+            })
+            .eq('id', libroId);
+            
+          // Actualizar el estado local para que no vuelva a consultar si se cierra y abre el modal
+          setDetalleModal(prev => ({
+            ...prev,
+            libro: {
+              ...prev.libro,
+              descripcion: metadata.description || prev.libro.descripcion,
+              portada_url: metadata.thumbnail || prev.libro.portada_url,
+              paginas: metadata.pageCount || prev.libro.paginas,
+              anio_publicacion: metadata.publishedDate || prev.libro.anio_publicacion
+            }
+          }));
+        }
       } else {
-        setExtraData({ loading: false, data: null });
+        // Ninguna API devolvió datos
+        setExtraData({ loading: false, data: { description: null } });
       }
     } catch (error) {
       console.error("Error fetching extra data:", error);
-      setExtraData({ loading: false, data: null });
+      setExtraData({ loading: false, data: { description: null } });
     }
   };
 
@@ -1010,13 +1103,13 @@ export default function InventarioPage() {
               {/* Portada */}
               <div className="flex flex-col gap-2">
                 <div className="aspect-[2/3] w-full bg-slate-100 rounded-lg overflow-hidden border border-slate-200 shadow-md shrink-0 relative flex items-center justify-center">
-                  {detalleModal.libro.isbn ? (
+                  {extraData.data?.thumbnail || detalleModal.libro.isbn ? (
                     <>
                       <div className="absolute inset-0 flex items-center justify-center bg-slate-100 animate-pulse">
                         <BookOpen size={32} className="text-slate-300" />
                       </div>
                       <img 
-                        src={`https://covers.openlibrary.org/b/isbn/${detalleModal.libro.isbn}-M.jpg?default=false`}
+                        src={extraData.data?.thumbnail || `https://covers.openlibrary.org/b/isbn/${detalleModal.libro.isbn}-M.jpg?default=false`}
                         alt={detalleModal.libro.titulo}
                         className="w-full h-full object-cover relative z-10"
                         loading="lazy"
@@ -1051,14 +1144,14 @@ export default function InventarioPage() {
                   {/* Datos Extendidos (Opcional) */}
                   {!extraData.loading && extraData.data && (
                     <div className="flex items-center gap-2">
-                      {extraData.data.number_of_pages && (
+                      {extraData.data.pageCount && (
                         <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
-                          {extraData.data.number_of_pages} págs.
+                          {extraData.data.pageCount} págs.
                         </span>
                       )}
-                      {extraData.data.publish_date && (
+                      {extraData.data.publishedDate && (
                         <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">
-                          {extraData.data.publish_date}
+                          {extraData.data.publishedDate}
                         </span>
                       )}
                     </div>
@@ -1073,13 +1166,13 @@ export default function InventarioPage() {
                         <Loader2 size={14} className="animate-spin" />
                         <span>Cargando descripción...</span>
                       </div>
-                    ) : extraData.data?.excerpts?.[0]?.text || extraData.data?.notes ? (
+                    ) : extraData.data?.description ? (
                       <p className="text-xs text-slate-600 leading-relaxed italic">
-                        {extraData.data?.excerpts?.[0]?.text || extraData.data?.notes}
+                        {extraData.data.description}
                       </p>
                     ) : (
                       <p className="text-xs text-slate-400 leading-relaxed">
-                        No hay una sinopsis disponible para este ejemplar en Open Library, pero puedes consultar su ficha técnica a continuación.
+                        Descripción no disponible en los registros internacionales. Puede ser añadida manualmente por el administrador del CRA.
                       </p>
                     )}
                   </div>

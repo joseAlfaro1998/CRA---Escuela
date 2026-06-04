@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Eye, EyeOff, KeyRound } from "lucide-react";
+import { Eye, EyeOff, KeyRound, DatabaseZap, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -71,6 +71,7 @@ export default function AdminPage() {
   const [isPasswordSaving, setIsPasswordSaving] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
   const passwordSubmitLockRef = useRef(false);
 
   const { user, role: actorRol } = useAuth();
@@ -435,18 +436,89 @@ export default function AdminPage() {
         return <span className={`${baseClasses} bg-red-50 text-red-700 border-red-200`}>Eliminación</span>;
       case 'DEVOLUCION_RECURSO':
         return <span className={`${baseClasses} bg-teal-50 text-teal-700 border-teal-200`}>Devolución</span>;
+      case 'SINCRONIZACION_MASIVA_API':
+        return <span className={`${baseClasses} bg-purple-50 text-purple-700 border-purple-200`}>Sync Masiva</span>;
       default:
         return <span className={`${baseClasses} bg-gray-50 text-gray-700 border-gray-200`}>{accion}</span>;
     }
   };
 
+  const handleSyncBooks = async () => {
+    if (isSyncing) return;
+    
+    setIsSyncing(true);
+    const loadingToast = toast.loading("Iniciando sincronización masiva...", {
+      description: "Esto puede tardar varios minutos dependiendo de la cantidad de libros."
+    });
+
+    try {
+      const response = await fetch('/api/admin/sync-books', {
+        method: 'POST',
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Error al sincronizar");
+      }
+
+      if (result.estadisticas.procesados === 0) {
+        toast.info("Catálogo al día", {
+          id: loadingToast,
+          description: "Todos los libros ya tienen descripción o portada."
+        });
+      } else {
+        toast.success("¡Sincronización completada!", {
+          id: loadingToast,
+          description: `${result.estadisticas.exitososGoogle + result.estadisticas.exitososOpenLibrary} libros actualizados con portadas HD y descripciones.`
+        });
+      }
+      
+      // Recargar bitácora para mostrar el nuevo log
+      await cargarBitacora();
+    } catch (error) {
+      toast.error("Error de Sincronización", {
+        id: loadingToast,
+        description: error.message || "Ocurrió un error inesperado al conectar con el servidor."
+      });
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto">
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-        <h2 className="text-3xl font-bold text-gray-900">Panel Admin</h2>
-        <p className="text-gray-600 text-lg mt-1">
-          Gestión de usuarios, roles y revisión de bitácora.
-        </p>
+      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h2 className="text-3xl font-bold text-gray-900">Panel Admin</h2>
+          <p className="text-gray-600 text-lg mt-1">
+            Gestión de usuarios, roles y revisión de bitácora.
+          </p>
+        </div>
+        {actorRol === 'admin' && (
+          <div className="flex flex-col items-end gap-2">
+            <Button
+              onClick={handleSyncBooks}
+              disabled={isSyncing}
+              className={`shadow-md transition-all ${isSyncing ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-purple-600 hover:bg-purple-700 text-white'}`}
+            >
+              {isSyncing ? (
+                <>
+                  <Loader2 size={20} className="mr-2 animate-spin" />
+                  Sincronizando metadatos...
+                </>
+              ) : (
+                <>
+                  <DatabaseZap size={20} className="mr-2" />
+                  Sincronizar Catálogo de Metadatos
+                </>
+              )}
+            </Button>
+            <p className="text-[10px] text-gray-400 font-medium max-w-[250px] text-right leading-tight">
+              Completa automáticamente sinopsis y portadas faltantes usando bases de datos internacionales.
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
