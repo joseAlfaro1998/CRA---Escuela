@@ -83,7 +83,18 @@ export default function ActivosPage() {
     }
 
     if (filtroEstado !== "Todos") {
-      filtrados = filtrados.filter(activo => activo.estado === filtroEstado);
+      if (filtroEstado === "Mantenimiento") {
+        // INTENCIÓN: Unificar estados técnicos.
+        // POR QUÉ: 'Mantenimiento' y 'En Reparación' son semánticamente iguales para la gestión.
+        filtrados = filtrados.filter(activo => activo.estado === "Mantenimiento" || activo.estado === "En Reparación");
+      } else {
+        filtrados = filtrados.filter(activo => activo.estado === filtroEstado);
+      }
+    } else {
+      // INTENCIÓN: Limpiar el inventario activo.
+      // POR QUÉ: Los equipos 'De Baja' no deben ocupar espacio visual en la vista general
+      // ya que no están operativos para préstamos.
+      filtrados = filtrados.filter(activo => activo.estado !== "De Baja");
     }
 
     setActivosFiltrados(filtrados);
@@ -230,7 +241,7 @@ export default function ActivosPage() {
               <option value="Todos">Todos los estados</option>
               <option value="Disponible">Disponibles</option>
               <option value="Prestado">Prestados</option>
-              <option value="En Mantención">En Mantención ⚠️</option>
+              <option value="Mantenimiento">En Mantenimiento 🛠️</option>
               <option value="De Baja">Fuera de Servicio ❌</option>
             </select>
           </div>
@@ -283,9 +294,10 @@ export default function ActivosPage() {
                     if (label === 'Prestado') {
                       style = "bg-blue-50 text-blue-700 border-blue-200";
                       Icon = PlusCircle;
-                    } else if (label === 'En Mantención') {
+                    } else if (label === 'Mantenimiento' || label === 'En Reparación') {
                       style = "bg-amber-50 text-amber-700 border-amber-200";
                       Icon = AlertTriangle;
+                      label = 'Mantenimiento'; // Unificar etiqueta visual
                     } else if (label === 'De Baja') {
                       style = "bg-slate-100 text-slate-600 border-slate-300";
                       Icon = XCircle;
@@ -305,10 +317,12 @@ export default function ActivosPage() {
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    className="flex-1 h-11 rounded-xl border-slate-200 text-slate-700 font-bold active:scale-95 shadow-sm"
+                    className="flex-1 h-11 rounded-xl border-slate-200 text-slate-700 font-bold active:scale-95 shadow-sm disabled:opacity-50"
                     onClick={() => openEdit(activo)}
+                    disabled={activo.estado === 'De Baja'}
                   >
-                    <Pencil size={18} className="mr-2" /> Editar Equipo
+                    <Pencil size={18} className="mr-2" /> 
+                    {activo.estado === 'De Baja' ? 'Equipo de Baja' : 'Editar Equipo'}
                   </Button>
                 </div>
               </div>
@@ -369,9 +383,10 @@ export default function ActivosPage() {
                         if (label === 'Prestado') {
                           style = "bg-blue-50 text-blue-700 border-blue-200";
                           Icon = PlusCircle;
-                        } else if (label === 'En Mantención') {
+                        } else if (label === 'Mantenimiento' || label === 'En Reparación') {
                           style = "bg-amber-50 text-amber-700 border-amber-200";
                           Icon = AlertTriangle;
+                          label = 'Mantenimiento'; // Unificar etiqueta visual
                         } else if (label === 'De Baja') {
                           style = "bg-slate-100 text-slate-600 border-slate-300";
                           Icon = XCircle;
@@ -391,8 +406,9 @@ export default function ActivosPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => openEdit(activo)}
-                          className="text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-full h-10 w-10 p-0 transition-all"
-                          title="Editar Equipo"
+                          disabled={activo.estado === 'De Baja'}
+                          className="text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-full h-10 w-10 p-0 transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+                          title={activo.estado === 'De Baja' ? "No se puede editar un equipo de baja" : "Editar Equipo"}
                         >
                           <Pencil size={18} />
                         </Button>

@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Eye, EyeOff, KeyRound, DatabaseZap, Loader2 } from "lucide-react";
+import { Eye, EyeOff, KeyRound, DatabaseZap, Loader2, FileSpreadsheet, Download, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
+import * as XLSX from "xlsx";
 import { createUserWithAuth, listUsersForAdmin, updateUserPassword, updateUserRole, updateUserStatus } from "./actions";
 
 const ROLE_OPTIONS = [
@@ -72,6 +73,9 @@ export default function AdminPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isExportingCaja, setIsExportingCaja] = useState(false);
+  const [isExportingAgenda, setIsExportingAgenda] = useState(false);
+  const [isExportingBajas, setIsExportingBajas] = useState(false);
   const passwordSubmitLockRef = useRef(false);
 
   const { user, role: actorRol } = useAuth();
@@ -486,6 +490,235 @@ export default function AdminPage() {
     }
   };
 
+  const handleExportHistoricoCaja = async () => {
+    if (isExportingCaja) return;
+    
+    setIsExportingCaja(true);
+    const loadingToast = toast.loading("Generando reporte histórico de caja...");
+
+    try {
+      const hoy = new Date();
+      const fechaActual = `${String(hoy.getDate()).padStart(2, '0')}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${hoy.getFullYear()}`;
+
+      const { data: transacciones, error } = await supabase
+        .from('transacciones_caja')
+        .select(`
+          created_at, 
+          concepto, 
+          detalle, 
+          cantidad, 
+          monto,
+          perfiles:perfil_id (nombre_completo)
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+
+      if (!transacciones || transacciones.length === 0) {
+        toast.info("No hay registros en el historial de caja.", { id: loadingToast });
+        return;
+      }
+
+      // Preparar datos para Excel
+      const cabeceras = ["Fecha/Hora", "Categoría", "Descripción", "Unidades", "Monto ($)", "Registrado por"];
+      const ws_data = transacciones.map(t => [
+        new Date(t.created_at).toLocaleString('es-CL'),
+        t.concepto || "",
+        t.detalle || "—",
+        t.cantidad || 0,
+        t.monto || 0,
+        t.perfiles?.nombre_completo || "Sistema"
+      ]);
+
+      const final_data = [cabeceras, ...ws_data];
+      const ws = XLSX.utils.aoa_to_sheet(final_data);
+      
+      // Estilo básico (ancho de columnas)
+      ws['!cols'] = [
+        { wch: 20 }, // Fecha
+        { wch: 15 }, // Categoría
+        { wch: 30 }, // Descripción
+        { wch: 10 }, // Unidades
+        { wch: 12 }, // Monto
+        { wch: 20 }  // Usuario
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Historial Completo");
+
+      XLSX.writeFile(wb, `Historial_Completo_Caja_${fechaActual}.xlsx`);
+      
+      toast.success("Historial exportado con éxito", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al exportar histórico de caja:", error);
+      toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setIsExportingCaja(false);
+    }
+  };
+
+  const handleExportHistoricoAgenda = async () => {
+    if (isExportingAgenda) return;
+    
+    setIsExportingAgenda(true);
+    const loadingToast = toast.loading("Generando reporte histórico de agendamientos...");
+
+    try {
+      const hoy = new Date();
+      const fechaActual = `${String(hoy.getDate()).padStart(2, '0')}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${hoy.getFullYear()}`;
+
+      const { data: agendamientos, error } = await supabase
+        .from('uso_espacio')
+        .select('*')
+        .order('fecha_actividad', { ascending: false })
+        .order('hora_inicio', { ascending: false });
+
+      if (error) throw error;
+
+      if (!agendamientos || agendamientos.length === 0) {
+        toast.info("No hay registros en el historial de agenda.", { id: loadingToast });
+        return;
+      }
+
+      // Preparar datos para Excel
+      const cabeceras = ["Fecha", "Hora Inicio", "Hora Fin Real", "Estado", "Profesor", "Curso", "Actividad", "Es PIE"];
+      const ws_data = agendamientos.map(a => [
+        a.fecha_actividad,
+        a.hora_inicio?.substring(0, 5) || "",
+        a.hora_fin_real?.substring(0, 5) || "",
+        a.estado === 'activo' ? 'En curso' : 'Finalizado',
+        a.profesor || "",
+        a.curso || "",
+        a.tipo_uso || "",
+        a.es_pie ? "SÍ" : "NO"
+      ]);
+
+      const final_data = [cabeceras, ...ws_data];
+      const ws = XLSX.utils.aoa_to_sheet(final_data);
+      
+      ws['!cols'] = [
+        { wch: 12 }, // Fecha
+        { wch: 12 }, // Inicio
+        { wch: 12 }, // Fin
+        { wch: 12 }, // Estado
+        { wch: 25 }, // Profesor
+        { wch: 20 }, // Curso
+        { wch: 30 }, // Actividad
+        { wch: 8 }   // PIE
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Historial Agenda");
+
+      XLSX.writeFile(wb, `Historial_Agendamientos_${fechaActual}.xlsx`);
+      
+      toast.success("Historial de agenda exportado con éxito", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al exportar histórico de agenda:", error);
+      toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setIsExportingAgenda(false);
+    }
+  };
+
+  // INTENCIÓN: Exportar el historial de mermas y bajas en formato Excel.
+  // POR QUÉ: Permite al administrador tener un acta física y auditable de los recursos eliminados del inventario.
+  const handleExportHistoricoBajas = async () => {
+    if (isExportingBajas) return;
+    
+    setIsExportingBajas(true);
+    const loadingToast = toast.loading("Generando reporte de bajas e inventario mermado...");
+
+    try {
+      const hoy = new Date();
+      const fechaActual = `${String(hoy.getDate()).padStart(2, '0')}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${hoy.getFullYear()}`;
+
+      // 1. Consulta enriquecida con relación a perfiles
+      const { data: bajas, error } = await supabase
+        .from('bajas_inventario')
+        .select(`
+          id,
+          fecha_baja,
+          tipo_recurso,
+          identificador,
+          nombre_recurso,
+          cantidad,
+          motivo,
+          detalles,
+          perfiles:procesado_por (nombre_completo)
+        `)
+        .order('fecha_baja', { ascending: false });
+
+      if (error) throw error;
+
+      if (!bajas || bajas.length === 0) {
+        toast.info("No se registran bajas en el historial del sistema.", { id: loadingToast });
+        return;
+      }
+
+      // 2. Preparar cabeceras y datos para la hoja de cálculo
+      const cabeceras = [
+        "Código Operación", 
+        "Fecha de Registro", 
+        "Tipo de Recurso", 
+        "Identificador Único", 
+        "Nombre del Elemento", 
+        "Cantidad Mermada", 
+        "Motivo de la Baja", 
+        "Observaciones Especiales", 
+        "Autorizado Por"
+      ];
+
+      const ws_data = bajas.map(b => [
+        b.id,
+        new Date(b.fecha_baja).toLocaleString('es-CL', { 
+          day: '2-digit', 
+          month: '2-digit', 
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        }),
+        b.tipo_recurso || "N/A",
+        b.identificador || "N/A",
+        b.nombre_recurso || "Desconocido",
+        b.cantidad || 0,
+        b.motivo || "No especificado",
+        b.detalles || "Sin detalles",
+        b.perfiles?.nombre_completo || "Sistema"
+      ]);
+
+      // 3. Crear libro y hoja con XLSX
+      const final_data = [cabeceras, ...ws_data];
+      const ws = XLSX.utils.aoa_to_sheet(final_data);
+      
+      // 4. Estilo de Hoja Profesional: Auto-ajuste de columnas
+      ws['!cols'] = [
+        { wch: 20 }, // ID
+        { wch: 20 }, // Fecha
+        { wch: 15 }, // Tipo
+        { wch: 20 }, // Identificador
+        { wch: 35 }, // Nombre
+        { wch: 15 }, // Cantidad
+        { wch: 25 }, // Motivo
+        { wch: 40 }, // Detalles
+        { wch: 25 }  // Autorizado por
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Historial de Bajas");
+
+      // 5. Descarga del archivo
+      XLSX.writeFile(wb, `Reporte_Bajas_Inventario_CRA_${fechaActual}.xlsx`);
+      
+      toast.success("Reporte de bajas exportado con éxito", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al exportar bajas:", error);
+      toast.error("No se pudo generar el reporte de bajas.", { id: loadingToast });
+    } finally {
+      setIsExportingBajas(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto">
       <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -568,6 +801,15 @@ export default function AdminPage() {
               }`}
             >
               Métricas Espacio
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("bajas")}
+              className={`px-4 py-2 rounded-lg font-bold min-h-[44px] ${
+                tab === "bajas" ? "bg-red-700 text-white" : "bg-gray-100 text-gray-900 hover:bg-gray-200"
+              }`}
+            >
+              Bajas / Mermas
             </button>
           </div>
 
@@ -1089,6 +1331,22 @@ export default function AdminPage() {
         {tab === "caja" && (
           <div className="p-4 md:p-4 px-4 pb-24 md:pb-4 space-y-4">
             {/* Tarjetas Resumen */}
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
+              <h3 className="text-lg font-bold text-slate-800">Resumen de Transacciones</h3>
+              <Button
+                onClick={handleExportHistoricoCaja}
+                disabled={isExportingCaja}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all"
+              >
+                {isExportingCaja ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <Download size={18} />
+                )}
+                Descargar Historial Completo
+              </Button>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
               <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
                 <div>
@@ -1174,6 +1432,22 @@ export default function AdminPage() {
         {/* PESTAÑA MÉTRICAS ESPACIO */}
         {tab === "espacio" && (
           <div className="p-4 md:p-4 px-4 pb-24 md:pb-4 space-y-4">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2 px-1">
+              <h3 className="text-lg font-bold text-slate-800">Uso de Dependencias CRA</h3>
+              <Button
+                onClick={handleExportHistoricoAgenda}
+                disabled={isExportingAgenda}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all"
+              >
+                {isExportingAgenda ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : (
+                  <Download size={18} />
+                )}
+                Descargar Historial de Agendamientos
+              </Button>
+            </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
               <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex items-center justify-between">
                 <div>
@@ -1286,6 +1560,53 @@ export default function AdminPage() {
                 </div>
               </>
             )}
+          </div>
+        )}
+
+        {/* PESTAÑA BAJAS / MERMAS */}
+        {tab === "bajas" && (
+          <div className="p-4 md:p-8 space-y-8 min-h-[400px] flex flex-col items-center justify-center text-center">
+            <div className="bg-red-50 p-8 rounded-3xl border border-red-100 max-w-2xl w-full shadow-sm">
+              <div className="bg-red-600 w-16 h-16 rounded-2xl flex items-center justify-center text-white mx-auto mb-6 shadow-lg shadow-red-200">
+                <Trash2 size={32} />
+              </div>
+              
+              <h3 className="text-2xl font-black text-slate-900 mb-2">Reporte Maestro de Bajas</h3>
+              <p className="text-slate-600 text-lg mb-8">
+                Genera un acta oficial en formato Excel con el historial completo de mermas, 
+                recursos dañados y salidas definitivas del inventario.
+              </p>
+
+              <div className="flex justify-center">
+                <Button
+                  onClick={handleExportHistoricoBajas}
+                  disabled={isExportingBajas}
+                  className="w-full md:w-auto px-8 h-16 bg-gradient-to-r from-slate-900 to-red-900 hover:from-black hover:to-red-950 text-white font-black text-lg rounded-2xl shadow-xl shadow-red-100 transition-all active:scale-95 flex items-center justify-center gap-3 border-none"
+                >
+                  {isExportingBajas ? (
+                    <Loader2 size={24} className="animate-spin" />
+                  ) : (
+                    <FileSpreadsheet size={24} />
+                  )}
+                  {isExportingBajas ? "Compilando Reporte..." : "Exportar Reporte de Bajas"}
+                </Button>
+              </div>
+              
+              <div className="mt-8 pt-6 border-t border-red-100 flex flex-col sm:flex-row items-center justify-center gap-6 text-sm font-bold text-slate-400">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
+                  Formato .xlsx
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-blue-500"></div>
+                  Relación de Perfiles
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 rounded-full bg-purple-500"></div>
+                  Auditoría Completa
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>

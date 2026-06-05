@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { registrarTransaccionAction } from "./actions";
-import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2 } from "lucide-react";
+import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2, FileSpreadsheet } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { createClient } from "@/utils/supabase/client";
+import * as XLSX from "xlsx";
 
 // INTENCIÓN: Componente cliente ligero (Mobile-First) para la Caja CRA.
 // POR QUÉ: Minimizar carga en dispositivos antiguos, usando inputs estándar y Tailwind.
@@ -14,12 +16,78 @@ export default function CajaClientWrapper({ resumenDiario }) {
   const user = authContext?.user;
 
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [formData, setFormData] = useState({
     concepto: "Venta Insumo",
     monto: "",
     cantidad: 1,
     detalle: ""
   });
+
+  const exportarCierreDia = async () => {
+    setExporting(true);
+    const loadingToast = toast.loading("Generando reporte de cierre diario...");
+    
+    try {
+      const supabase = createClient();
+      
+      // Definir rango de hoy para Chile
+      const ahora = new Date();
+      const opcionesTZ = { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' };
+      const fechaChileStr = ahora.toLocaleDateString('en-CA', opcionesTZ);
+      const inicioDiaChile = new Date(`${fechaChileStr}T00:00:00-04:00`);
+      const finDiaChile = new Date(`${fechaChileStr}T23:59:59-04:00`);
+
+      const { data: transacciones, error } = await supabase
+        .from('transacciones_caja')
+        .select('created_at, concepto, detalle, cantidad, monto')
+        .gte('created_at', inicioDiaChile.toISOString())
+        .lte('created_at', finDiaChile.toISOString())
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      if (!transacciones || transacciones.length === 0) {
+        toast.info("No hay transacciones registradas hoy para exportar.", { id: loadingToast });
+        return;
+      }
+
+      // Preparar datos para Excel
+      const cabeceras = ["Fecha/Hora", "Categoría", "Descripción", "Unidades", "Monto ($)"];
+      const ws_data = transacciones.map(t => [
+        new Date(t.created_at).toLocaleString('es-CL'),
+        t.concepto || "",
+        t.detalle || "—",
+        t.cantidad || 0,
+        t.monto || 0
+      ]);
+
+      const final_data = [cabeceras, ...ws_data];
+      const ws = XLSX.utils.aoa_to_sheet(final_data);
+      
+      // Estilo básico (ancho de columnas)
+      ws['!cols'] = [
+        { wch: 20 }, // Fecha
+        { wch: 15 }, // Categoría
+        { wch: 30 }, // Descripción
+        { wch: 10 }, // Unidades
+        { wch: 12 }  // Monto
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Cierre Diario");
+
+      const nombreArchivo = `Cierre_Caja_${fechaChileStr}.xlsx`;
+      XLSX.writeFile(wb, nombreArchivo);
+      
+      toast.success("Cierre diario exportado con éxito", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al exportar cierre diario:", error);
+      toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -188,7 +256,17 @@ export default function CajaClientWrapper({ resumenDiario }) {
 
       {/* Sección Derecha: Resumen Diario (1 columna en desktop, apilado en mobile) */}
       <div className="md:col-span-1 space-y-4">
-        <h3 className="text-lg font-bold text-slate-800 mb-2 px-1">Resumen de Hoy</h3>
+        <div className="flex items-center justify-between px-1 mb-2">
+          <h3 className="text-lg font-bold text-slate-800">Resumen de Hoy</h3>
+          <button
+            onClick={exportarCierreDia}
+            disabled={exporting || loading}
+            className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg flex items-center gap-1.5 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+          >
+            {exporting ? <Loader2 size={12} className="animate-spin" /> : <FileSpreadsheet size={12} />}
+            Exportar Cierre
+          </button>
+        </div>
         
         {resumenCompleto.map((item, index) => (
           <div 

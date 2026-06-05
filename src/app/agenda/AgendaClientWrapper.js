@@ -4,21 +4,123 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { registrarUsoEspacioAction, finalizarActividadAction } from "./actions";
-import { Calendar, Clock, User, CheckCircle2, BookOpen, Users, Sparkles, Loader2, LogOut, Search, Check, SlidersHorizontal } from "lucide-react";
+import { Calendar, Clock, User, CheckCircle2, BookOpen, Users, Sparkles, Loader2, LogOut, Search, Check, SlidersHorizontal, FileSpreadsheet } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { sociosService } from "@/services/sociosService";
 import { normalizeString } from "@/utils/helpers";
 import { CURSOS_MARTA_BRUNET } from "@/utils/constants";
+import { createClient } from "@/utils/supabase/client";
+import * as XLSX from "xlsx";
 
 // INTENCIÓN: Componente cliente para gestionar la Agenda/Uso de Espacio del CRA.
 // POR QUÉ: Implementa un formulario interactivo simplificado que automatiza la captura de tiempos
 // para alinearse con el flujo de consumo manual (iniciar actividad -> finalizar manual).
-export default function AgendaClientWrapper({ ocupacionHoy }) {
+export default function AgendaClientWrapper({ ocupacionActiva }) {
   const { user } = useAuth();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [finishingId, setFinishingId] = useState(null);
   const [profesores, setProfesores] = useState([]);
+
+  // Filtrar solo las actividades que corresponden a HOY para mostrar en el cronograma
+  const ocupacionHoy = useMemo(() => {
+    const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+    return (ocupacionActiva || []).filter(item => item.fecha_actividad === hoy);
+  }, [ocupacionActiva]);
+
+  // LÓGICA DE AUTO-LIMPIEZA (Cleanup):
+  // Si hay actividades de días anteriores que quedaron "activas", las finalizamos automáticamente.
+  useEffect(() => {
+    const autoFinalizarStaleActivities = async () => {
+      const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
+      const staleActivities = (ocupacionActiva || []).filter(item => item.fecha_actividad < hoy && item.estado === 'activo');
+
+      if (staleActivities.length > 0) {
+        console.log(`Detectadas ${staleActivities.length} actividades estancadas de días anteriores. Finalizando...`);
+        
+        for (const activity of staleActivities) {
+          try {
+            // Finalizamos con una hora genérica de cierre (ej. 18:00) para no distorsionar métricas
+            const supabase = createClient();
+            await supabase
+              .from('uso_espacio')
+              .update({ 
+                estado: 'finalizado', 
+                hora_fin_real: '18:00:00',
+                detalle_cierre: 'Finalizado automáticamente por el sistema al cierre del día.'
+              })
+              .eq('id', activity.id);
+          } catch (err) {
+            console.error("Error en auto-finalización:", err);
+          }
+        }
+        // Refrescar para limpiar la lista interna
+        router.refresh();
+      }
+    };
+
+    autoFinalizarStaleActivities();
+  }, [ocupacionActiva, router]);
+
+  const exportarAgendaHoy = async () => {
+    setExporting(true);
+    const loadingToast = toast.loading("Generando bitácora de agenda diaria...");
+    
+    try {
+      const supabase = createClient();
+      const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+
+      const { data: agendamientos, error } = await supabase
+        .from('uso_espacio')
+        .select('*')
+        .eq('fecha_actividad', hoy)
+        .order('hora_inicio', { ascending: true });
+
+      if (error) throw error;
+
+      if (!agendamientos || agendamientos.length === 0) {
+        toast.info("No hay reservas programadas para hoy.", { id: loadingToast });
+        return;
+      }
+
+      // Preparar datos para Excel
+      const cabeceras = ["Fecha", "Hora Inicio", "Hora Fin", "Profesor a Cargo", "Curso / Nivel", "Actividad / Motivo"];
+      const ws_data = agendamientos.map(a => [
+        a.fecha_actividad,
+        a.hora_inicio?.substring(0, 5) || "",
+        a.hora_fin_real?.substring(0, 5) || (a.estado === 'activo' ? 'En curso' : ""),
+        a.profesor || "",
+        a.curso || "",
+        a.tipo_uso + (a.es_pie ? " (PIE)" : "")
+      ]);
+
+      const final_data = [cabeceras, ...ws_data];
+      const ws = XLSX.utils.aoa_to_sheet(final_data);
+      
+      ws['!cols'] = [
+        { wch: 12 }, // Fecha
+        { wch: 12 }, // Inicio
+        { wch: 12 }, // Fin
+        { wch: 25 }, // Profesor
+        { wch: 20 }, // Curso
+        { wch: 30 }  // Actividad
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Agenda Diaria");
+
+      const nombreArchivo = `Agenda_Diaria_${hoy}.xlsx`;
+      XLSX.writeFile(wb, nombreArchivo);
+      
+      toast.success("Agenda exportada con éxito", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al exportar agenda:", error);
+      toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setExporting(false);
+    }
+  };
   const [isProfesorComboboxOpen, setIsProfesorComboboxOpen] = useState(false);
   const [profesorSearch, setProfesorSearch] = useState("");
   
@@ -307,12 +409,22 @@ export default function AgendaClientWrapper({ ocupacionHoy }) {
         </div>
       </div>
 
-      {/* SECCIÓN DERECHA: Ocupación del Día (Colspan 7 en desktop) */}
-      <div className="md:col-span-7 lg:col-span-8">
-        <h3 className="text-xl font-bold text-zinc-800 mb-4 px-1 flex items-center gap-2">
-          <Clock className="text-zinc-500" />
-          Agenda del Día
-        </h3>
+      {/* SECCIÓN DERECHA: Cronograma (Colspan 7 en desktop) */}
+      <div className="md:col-span-7 lg:col-span-8 space-y-4 pb-24 md:pb-0">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-xl font-bold text-zinc-800 flex items-center gap-2">
+            <Clock className="text-purple-600" />
+            Cronograma de Hoy
+          </h3>
+          <button
+            onClick={exportarAgendaHoy}
+            disabled={exporting || loading}
+            className="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-2 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+          >
+            {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+            Descargar Agenda del Día
+          </button>
+        </div>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {ocupacionHoy && ocupacionHoy.length > 0 ? (
