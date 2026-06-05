@@ -581,36 +581,61 @@ export default function InventarioPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto w-full">
-      {/* Cabecera de la sección con el botón grande para añadir */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="min-w-0">
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3 leading-tight">
-            <BookOpen className="text-blue-700" size={32} aria-hidden="true" />
-            Inventario de Libros
-          </h2>
-          <p className="text-gray-600 text-lg mt-1">
-            Gestiona los libros disponibles en la biblioteca.
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+            Inventario de <span className="text-blue-700">Libros</span>
+          </h1>
+          <p className="text-slate-500 font-medium mt-1">
+            Gestiona la colección bibliográfica y disponibilidad de ejemplares.
           </p>
         </div>
         
-        <div className="flex flex-col items-end gap-3 w-full sm:w-auto">
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <div className="relative w-full sm:w-64">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
-              </div>
-              <Input
-                type="text"
-                placeholder="Buscar por título, autor o ISBN..."
-                className="pl-10 w-full"
-                value={searchTerm}
-                onChange={handleSearch}
-                aria-label="Buscar libros"
-              />
-            </div>
+        <div className="flex gap-2 w-full sm:w-auto justify-end">
+          <Button 
+            variant="outline"
+            onClick={() => setIsMasivaOpen(true)}
+            className="flex-1 sm:flex-none border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm font-bold h-11 px-6 rounded-xl"
+            aria-haspopup="dialog"
+          >
+            <FileSpreadsheet className="mr-2" size={20} aria-hidden="true" />
+            Carga Masiva
+          </Button>
+          <Button 
+            onClick={() => {
+              resetCreateForm();
+              setIsModalOpen(true);
+            }}
+            className="flex-1 sm:flex-none shadow-lg bg-blue-700 hover:bg-blue-800 text-white font-bold h-11 px-6 rounded-xl transition-all"
+            aria-haspopup="dialog"
+          >
+            <PlusCircle className="mr-2" size={20} aria-hidden="true" />
+            Nuevo Libro
+          </Button>
+        </div>
+      </div>
 
+      {/* Buscador Inteligente y Filtros */}
+      <div className="flex flex-col gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+        <div className="flex flex-col lg:flex-row gap-4 w-full">
+          <div className="relative flex-1">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
+            </div>
+            <Input
+              type="text"
+              placeholder="Buscar por título, autor o ISBN..."
+              className="pl-10 w-full h-12 text-lg bg-gray-50 border-gray-200 focus:bg-white transition-colors"
+              value={searchTerm}
+              onChange={handleSearch}
+              aria-label="Buscar libros"
+            />
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
             <select 
-              className="w-full sm:w-auto min-w-[150px] select-dark text-sm h-10 !pr-10"
+              className="w-full sm:w-auto min-w-[180px] h-12 rounded-xl border border-gray-200 bg-gray-50 px-4 text-sm font-medium text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
               value={filtroMateria}
               onChange={(e) => setFiltroMateria(e.target.value)}
               aria-label="Filtrar por materia"
@@ -625,7 +650,7 @@ export default function InventarioPage() {
             </select>
 
             <select 
-              className="w-full sm:w-auto min-w-[160px] select-dark text-sm h-10 !pr-10"
+              className="w-full sm:w-auto min-w-[180px] h-12 rounded-xl border border-gray-200 bg-gray-50 px-4 text-sm font-medium text-gray-700 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
               value={filtroStock}
               onChange={(e) => setFiltroStock(e.target.value)}
               aria-label="Filtrar por estado de stock"
@@ -635,32 +660,6 @@ export default function InventarioPage() {
               <option value="Stock Crítico">Críticos ⚠️</option>
               <option value="Agotado">Agotados ❌</option>
             </select>
-          </div>
-          
-          <div className="flex gap-2 w-full sm:w-auto justify-end">
-            {/* Botón secundario para Carga Masiva */}
-            <Button 
-              variant="outline"
-              onClick={() => setIsMasivaOpen(true)}
-              className="flex-1 sm:flex-none border-slate-300 text-slate-700 hover:bg-slate-50 shadow-sm"
-              aria-haspopup="dialog"
-            >
-              <FileSpreadsheet className="mr-2" size={20} aria-hidden="true" />
-              Carga Masiva
-            </Button>
-
-            {/* Botón de gran tamaño para accesibilidad motriz */}
-            <Button 
-              onClick={() => {
-                resetCreateForm();
-                setIsModalOpen(true);
-              }}
-              className="flex-1 sm:flex-none shadow-md"
-              aria-haspopup="dialog"
-            >
-              <PlusCircle className="mr-2" size={24} aria-hidden="true" />
-              Agregar Libro
-            </Button>
           </div>
         </div>
       </div>

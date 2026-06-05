@@ -14,7 +14,7 @@ import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
 import { sociosService } from "@/services/sociosService";
-import { normalizeString, formatRut } from "@/utils/helpers";
+import { normalizeString } from "@/utils/helpers";
 import { CURSOS_MARTA_BRUNET, MATERIAS_CRA, CATEGORIAS_ACTIVOS } from "@/utils/constants";
 import { devolverPrestamoAction, devolverActivoAction } from "./actions";
 
@@ -469,31 +469,30 @@ export default function PrestamosPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Cabecera */}
-      <div className="flex flex-col gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
-            <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-              <Handshake className="text-blue-700" size={32} aria-hidden="true" />
-              Módulo de Préstamos
-            </h2>
-            <p className="text-gray-600 text-lg mt-1">
-              Registra nuevos préstamos y gestiona devoluciones.
-            </p>
-          </div>
-          
-          <Button 
-            onClick={() => setIsModalOpen(true)}
-            className="w-full sm:w-auto shadow-md bg-blue-700 hover:bg-blue-800"
-            aria-haspopup="dialog"
-          >
-            <Handshake className="mr-2" size={24} aria-hidden="true" />
-            Nuevo Préstamo
-          </Button>
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+            Gestión de <span className="text-blue-700">Préstamos</span>
+          </h1>
+          <p className="text-slate-500 font-medium mt-1">
+            Registra nuevos préstamos y gestiona devoluciones de recursos.
+          </p>
         </div>
+        
+        <Button 
+          onClick={() => setIsModalOpen(true)}
+          className="w-full sm:w-auto shadow-lg bg-blue-700 hover:bg-blue-800 text-white font-bold py-3 px-6 rounded-xl transition-all"
+          aria-haspopup="dialog"
+        >
+          <Handshake className="mr-2" size={20} aria-hidden="true" />
+          Nuevo Préstamo
+        </Button>
+      </div>
 
-        {/* Buscador Inteligente */}
-        <div className="relative mt-2">
+      {/* Buscador Inteligente y Filtros */}
+      <div className="flex flex-col gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+        <div className="relative">
           <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
             <Search className="h-5 w-5 text-gray-400" aria-hidden="true" />
           </div>
@@ -501,13 +500,7 @@ export default function PrestamosPage() {
             type="text"
             placeholder="Buscar por nombre del socio o título del libro..."
             value={searchTerm}
-            onChange={(e) => {
-              const rawValue = e.target.value;
-              const looksLikeRut = /^[0-9.]/.test(rawValue);
-              const hasNameLetters = /[a-jl-zA-JL-Z]/.test(rawValue);
-              const value = (looksLikeRut && !hasNameLetters) ? formatRut(rawValue) : rawValue;
-              setSearchTerm(value);
-            }}
+            onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10 h-12 text-lg bg-gray-50 border-gray-200 focus:bg-white transition-colors"
             aria-label="Buscar préstamos o historial"
           />

@@ -1,16 +1,67 @@
 "use client";
 
-import { useAuth } from "@/context/AuthContext";
+import { useEffect, useState } from "react";
+import { createClient } from "@/utils/supabase/client";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Home, BookOpen, Handshake, Users, Menu, X, LogOut, Monitor, Banknote, Calendar } from "lucide-react";
-import { useState } from "react";
 import { logout } from "@/app/login/actions";
 
+const supabase = createClient();
+
 export default function BottomNav() {
-  const { user, role, loading } = useAuth();
+  const [usuario, setUsuario] = useState(null);
+  const [rol, setRol] = useState(null);
+  const [loading, setLoading] = useState(true);
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const fetchRole = async (userId) => {
+      const { data } = await supabase
+        .from("perfiles")
+        .select("rol")
+        .eq("id", userId)
+        .single();
+      setRol(data?.rol || null);
+    };
+
+    const getInitialSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user ?? null;
+        setUsuario(user);
+        if (user) {
+          await fetchRole(user.id);
+        }
+      } catch (error) {
+        console.error("Error initial session mobile:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    getInitialSession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const user = session?.user ?? null;
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        setUsuario(user);
+        if (user) {
+          await fetchRole(user.id);
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setUsuario(null);
+        setRol(null);
+      }
+      
+      // Aseguramos que el estado de carga termine después de procesar el evento
+      setLoading(false);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   if (pathname === "/login") return null;
 
@@ -27,10 +78,10 @@ export default function BottomNav() {
     );
   }
 
-  if (!user) return null;
+  if (!usuario) return null;
 
   // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
-  const canSeeAdminPanel = role === "admin";
+  const canSeeAdminPanel = rol === "admin";
 
   const links = [
     { href: "/dashboard", label: "Inicio", icon: Home },

@@ -1,18 +1,70 @@
 "use client";
 
-import { useAuth } from "@/context/AuthContext";
+import { useEffect, useState } from "react";
+import { createClient } from "@/utils/supabase/client";
 import { logout } from "@/app/login/actions";
 import { LogOut } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// INTENCIÓN: Componente cliente aislado para el menú de navegación del Header.
-// POR QUÉ: El Layout principal de Next.js es un Server Component por defecto.
-// Para usar useAuth (estado) y ocultar/mostrar botones según el usuario, 
-// necesitamos extraer esta lógica a un Client Component separado.
+const supabase = createClient();
+
 export default function Navbar() {
-  const { user, role, loading } = useAuth();
+  const [usuario, setUsuario] = useState(null);
+  const [rol, setRol] = useState(null);
+  const [loading, setLoading] = useState(true);
   const pathname = usePathname();
+
+  useEffect(() => {
+    const fetchRole = async (userId) => {
+      const { data } = await supabase
+        .from("perfiles")
+        .select("rol")
+        .eq("id", userId)
+        .single();
+      setRol(data?.rol || null);
+    };
+
+    // 1. Obtener la sesión inicial de forma segura
+    const getInitialSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user ?? null;
+        setUsuario(user);
+        if (user) {
+          await fetchRole(user.id);
+        }
+      } catch (error) {
+        console.error("Error initial session:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    getInitialSession();
+
+    // 2. Escuchar cambios en tiempo real (Login / Logout)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const user = session?.user ?? null;
+      
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        setUsuario(user);
+        if (user) {
+          await fetchRole(user.id);
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setUsuario(null);
+        setRol(null);
+      }
+      
+      // Aseguramos que el estado de carga termine después de procesar el evento
+      setLoading(false);
+    });
+
+    // 3. Limpieza de la suscripción al desmontar el componente
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, []);
 
   // INTENCIÓN: No mostrar nada en la página de login.
   if (pathname === "/login") return null;
@@ -33,10 +85,10 @@ export default function Navbar() {
   }
 
   // Si no hay usuario logueado, no renderizamos menú
-  if (!user) return null;
+  if (!usuario) return null;
 
   // Solo Admin debe ver el Panel Admin (bibliotecario no lo ve).
-  const canSeeAdminPanel = role === "admin";
+  const canSeeAdminPanel = rol === "admin";
 
   const links = [
     { href: "/dashboard", label: "Inicio" },

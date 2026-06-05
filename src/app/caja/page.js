@@ -51,9 +51,14 @@ export default async function CajaPage() {
 
   return (
     <div className="container mx-auto p-4 max-w-7xl">
-      <header className="mb-8">
-        <h1 className="text-3xl font-black text-slate-900">Caja <span className="text-blue-600">CRA</span></h1>
-        <p className="text-slate-500 mt-2">Gestión de ingresos por insumos, impresiones y fotocopias.</p>
+      {/* Cabecera Estandarizada */}
+      <header className="mb-6">
+        <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+          Caja <span className="text-blue-700">CRA</span>
+        </h1>
+        <p className="text-slate-500 font-medium mt-1">
+          Gestión de ingresos por insumos, impresiones y fotocopias.
+        </p>
       </header>
 
       <CajaClientWrapper resumenDiario={resumenDiario} />

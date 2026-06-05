@@ -28,11 +28,12 @@ export default async function AgendaPage() {
 
   return (
     <div className="max-w-[1400px] mx-auto space-y-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-3xl font-black text-zinc-900 tracking-tight">
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col gap-1">
+        <h1 className="text-3xl font-black text-slate-900 tracking-tight">
           Agenda <span className="text-purple-600">BiblioCRA</span>
         </h1>
-        <p className="text-zinc-500 font-medium">
+        <p className="text-slate-500 font-medium mt-1">
           Gestión de ocupación de sala, clases y evaluaciones del Programa PIE.
         </p>
       </div>

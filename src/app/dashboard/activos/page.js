@@ -205,8 +205,8 @@ export default function ActivosPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto p-4 md:p-0">
-      {/* Cabecera de la sección (Light Mode Refactored) */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">
             Gestión de <span className="text-blue-700">Equipos</span>
@@ -216,43 +216,44 @@ export default function ActivosPage() {
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row w-full md:w-auto gap-3">
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-            <div className="relative w-full sm:w-64">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Search className="h-5 w-5 text-slate-400" aria-hidden="true" />
-              </div>
-              <Input
-                type="text"
-                placeholder="Buscar equipo o serie..."
-                className="pl-10 w-full"
-                value={searchTerm}
-                onChange={handleSearch}
-                aria-label="Buscar equipos"
-              />
-            </div>
+        <Button 
+          onClick={() => setIsModalOpen(true)}
+          className="w-full sm:w-auto shadow-lg bg-blue-700 hover:bg-blue-800 text-white font-bold h-11 px-6 rounded-xl transition-all"
+        >
+          <PlusCircle className="mr-2" size={20} />
+          Agregar Activo
+        </Button>
+      </div>
 
-            <select 
-              className="h-10 rounded-lg border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-              value={filtroEstado}
-              onChange={(e) => setFiltroEstado(e.target.value)}
-              aria-label="Filtrar por estado"
-            >
-              <option value="Todos">Todos los estados</option>
-              <option value="Disponible">Disponibles</option>
-              <option value="Prestado">Prestados</option>
-              <option value="Mantenimiento">En Mantenimiento 🛠️</option>
-              <option value="De Baja">Fuera de Servicio ❌</option>
-            </select>
+      {/* Buscador y Filtros */}
+      <div className="flex flex-col gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+        <div className="flex flex-col sm:flex-row w-full gap-3">
+          <div className="relative flex-1">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <Search className="h-5 w-5 text-slate-400" aria-hidden="true" />
+            </div>
+            <Input
+              type="text"
+              placeholder="Buscar equipo o serie..."
+              className="pl-10 w-full h-12 text-lg bg-gray-50 border-gray-200 focus:bg-white transition-colors"
+              value={searchTerm}
+              onChange={handleSearch}
+              aria-label="Buscar equipos"
+            />
           </div>
-          
-          <Button 
-            onClick={() => setIsModalOpen(true)}
-            className="w-full sm:w-auto shadow-md bg-blue-700 hover:bg-blue-800 font-bold h-10 px-6"
+
+          <select 
+            className="h-12 rounded-xl border border-slate-200 bg-gray-50 px-4 text-sm font-medium text-slate-700 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all"
+            value={filtroEstado}
+            onChange={(e) => setFiltroEstado(e.target.value)}
+            aria-label="Filtrar por estado"
           >
-            <PlusCircle className="mr-2" size={20} />
-            Agregar Activo
-          </Button>
+            <option value="Todos">Todos los estados</option>
+            <option value="Disponible">Disponibles</option>
+            <option value="Prestado">Prestados</option>
+            <option value="Mantenimiento">En Mantenimiento 🛠️</option>
+            <option value="De Baja">Fuera de Servicio ❌</option>
+          </select>
         </div>
       </div>
 
