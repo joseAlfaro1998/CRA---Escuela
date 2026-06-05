@@ -12,18 +12,18 @@ export const metadata = {
 export default async function AgendaPage() {
   const supabase = await createClient();
   
-  const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Santiago" });
-
-  // Ejecutar consulta directa filtrando solo las actividades activas
-  const { data: ocupacionHoy, error } = await supabase
+  // INTENCIÓN: Obtener todos los registros activos. 
+  // Incluimos días anteriores para permitir que el cliente realice una "limpieza automática" 
+  // de actividades que quedaron abiertas por olvido.
+  const { data: ocupacionActiva, error } = await supabase
     .from('uso_espacio')
     .select('*')
-    .eq('fecha_actividad', hoy)
     .eq('estado', 'activo')
+    .order('fecha_actividad', { ascending: true })
     .order('hora_inicio', { ascending: true });
 
   if (error) {
-    console.error("Error al cargar agenda del día:", error);
+    console.error("Error al cargar agenda activa:", error);
   }
 
   return (
@@ -37,7 +37,7 @@ export default async function AgendaPage() {
         </p>
       </div>
 
-      <AgendaClientWrapper ocupacionHoy={ocupacionHoy || []} />
+      <AgendaClientWrapper ocupacionActiva={ocupacionActiva || []} />
     </div>
   );
 }

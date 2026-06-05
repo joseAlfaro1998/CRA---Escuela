@@ -38,6 +38,13 @@ export function DashboardClientWrapper({
     isOpen: false,
     activeTab: "todos"
   });
+  const [confirmBajaModal, setConfirmBajaModal] = useState({
+    isOpen: false,
+    itemId: null,
+    nombre: "",
+    motivo: "",
+    detalles: ""
+  });
   const [showInfoTaller, setShowInfoTaller] = useState(false);
   
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -63,34 +70,72 @@ export function DashboardClientWrapper({
     }
   };
 
-  // INTENCIÓN: Gestionar la salida de un recurso del taller (Reparar o Dar de Baja).
-  // POR QUÉ: Invoca la RPC centralizada para asegurar atomicidad en el stock y bitácoras.
-  const gestionarSalidaTaller = async (idTaller, accion) => {
+  // INTENCIÓN: Gestionar el reintegro de un recurso al stock (Reparado).
+  // POR QUÉ: Invoca la RPC centralizada para asegurar que el stock se sume al disponible y se reste del taller.
+  const handleReparar = async (idTaller) => {
     if (!user?.id) {
       toast.error("Error de sesión", { description: "Inicie sesión nuevamente." });
       return;
     }
 
-    const accionMayus = String(accion).toUpperCase();
-    const actionLabel = accionMayus === 'REPARAR' ? 'restaurando' : 'dando de baja';
-    const loadingToast = toast.loading(`Procesando salida (${actionLabel})...`);
+    const loadingToast = toast.loading("Procesando reingreso al inventario...");
     setIsSubmitting(true);
 
     try {
-      const { data, error } = await supabase.rpc('gestionar_salida_taller', {
+      const { error } = await supabase.rpc('procesar_reparacion_exitosa', {
         p_taller_id: idTaller,
-        p_perfil_id: user.id,
-        p_accion_salida: accionMayus
+        p_procesado_por: user.id
       });
 
       if (error) throw error;
 
-      toast.success(`¡Recurso ${accionMayus === 'REPARAR' ? 'reparado' : 'dado de baja'} exitosamente!`, { id: loadingToast });
+      toast.success("¡Recurso reparado y reintegrado al stock!", { id: loadingToast });
       setTallerModal(prev => ({ ...prev, isOpen: false }));
       router.refresh(); 
     } catch (err) {
-      console.error("Error taller:", err);
-      toast.error("Error al gestionar salida", { 
+      console.error("Error reparar:", err);
+      toast.error("Error al procesar reparación", { 
+        id: loadingToast, 
+        description: err.message || "Ocurrió un error inesperado." 
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // INTENCIÓN: Ejecutar la baja definitiva de un recurso (Merma).
+  // POR QUÉ: Invoca la RPC transaccional que reduce stock total, stock taller y registra la auditoría.
+  const handleConfirmarBaja = async () => {
+    if (!user?.id) {
+      toast.error("Error de sesión", { description: "Inicie sesión nuevamente." });
+      return;
+    }
+
+    if (!confirmBajaModal.motivo) {
+      toast.error("Campo obligatorio", { description: "Debe seleccionar un motivo para la baja." });
+      return;
+    }
+
+    const loadingToast = toast.loading("Procesando baja definitiva...");
+    setIsSubmitting(true);
+
+    try {
+      const { error } = await supabase.rpc('procesar_baja_taller', {
+        p_taller_id: confirmBajaModal.itemId,
+        p_procesado_por: user.id,
+        p_motivo: confirmBajaModal.motivo,
+        p_detalles: confirmBajaModal.detalles
+      });
+
+      if (error) throw error;
+
+      toast.success("¡Recurso dado de baja y registrado en auditoría!", { id: loadingToast });
+      setConfirmBajaModal({ isOpen: false, itemId: null, nombre: "", motivo: "", detalles: "" });
+      setTallerModal(prev => ({ ...prev, isOpen: false }));
+      router.refresh(); 
+    } catch (err) {
+      console.error("Error baja:", err);
+      toast.error("Error al procesar baja", { 
         id: loadingToast, 
         description: err.message || "Ocurrió un error inesperado." 
       });
@@ -524,7 +569,7 @@ export function DashboardClientWrapper({
                           variant="outline"
                           size="md"
                           className="flex-1 border-emerald-200 text-emerald-700 font-bold bg-emerald-50 hover:bg-emerald-100 active:scale-95 transition-all h-12 rounded-xl"
-                          onClick={() => gestionarSalidaTaller(item.id, 'REPARAR')}
+                          onClick={() => handleReparar(item.id)}
                           disabled={isSubmitting}
                         >
                           <CheckCircle2 size={18} className="mr-2" /> Reparado
@@ -533,7 +578,13 @@ export function DashboardClientWrapper({
                           variant="outline"
                           size="md"
                           className="flex-1 border-red-200 text-red-700 font-bold bg-red-50 hover:bg-red-100 active:scale-95 transition-all h-12 rounded-xl"
-                          onClick={() => gestionarSalidaTaller(item.id, 'BAJA')}
+                          onClick={() => setConfirmBajaModal({ 
+                            isOpen: true, 
+                            itemId: item.id, 
+                            nombre: nombre,
+                            motivo: "",
+                            detalles: ""
+                          })}
                           disabled={isSubmitting}
                         >
                           <AlertTriangle size={18} className="mr-2" /> Dar de Baja
@@ -667,6 +718,83 @@ export function DashboardClientWrapper({
             No se pudo cargar la información del socio.
           </div>
         )}
+      </Modal>
+
+      {/* Modal de Confirmación de Baja (Con Formulario de Merma) */}
+      <Modal
+        isOpen={confirmBajaModal.isOpen}
+        onClose={() => setConfirmBajaModal({ isOpen: false, itemId: null, nombre: "", motivo: "", detalles: "" })}
+        title="Confirmar Baja de Recurso"
+      >
+        <div className="flex flex-col gap-6">
+          <div className="bg-red-50 p-6 rounded-2xl border border-red-100 flex items-center gap-4 text-red-700">
+            <div className="bg-red-600 p-3 rounded-2xl text-white shadow-lg shrink-0">
+              <AlertTriangle size={32} />
+            </div>
+            <div>
+              <h3 className="text-xl font-bold leading-tight">¿Estás seguro de dar de baja este recurso?</h3>
+              <p className="text-sm font-medium opacity-90 mt-1">Esta acción es irreversible, reduce el stock total y genera un registro de auditoría.</p>
+            </div>
+          </div>
+
+          <div className="bg-gray-50 p-5 rounded-xl border border-gray-200">
+            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1">Recurso seleccionado</p>
+            <p className="text-lg font-black text-gray-900 break-words">{confirmBajaModal.nombre}</p>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            <SelectorHibrido
+              id="motivo-baja"
+              label="Motivo de la baja"
+              required={true}
+              options={[
+                'Deterioro Completo (Irreparable)', 
+                'Pérdida / Extravío', 
+                'Obsolescencia Técnica', 
+                'Robo / Hurto'
+              ]}
+              value={confirmBajaModal.motivo}
+              onChange={(val) => setConfirmBajaModal(prev => ({ ...prev, motivo: val }))}
+              placeholder="Seleccione la razón de la merma..."
+            />
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="detalles-baja" className="font-bold text-gray-700 text-lg">
+                Detalles / Observaciones <span className="text-red-500">*</span>
+              </label>
+              <textarea
+                id="detalles-baja"
+                className="flex min-h-[100px] w-full rounded-md border-2 border-gray-300 bg-white px-4 py-2 text-lg placeholder:text-gray-500 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-red-600 focus-visible:border-red-600 disabled:cursor-not-allowed disabled:opacity-50 transition-all resize-none"
+                placeholder="Describa el estado actual del daño o justificación..."
+                value={confirmBajaModal.detalles}
+                onChange={(e) => setConfirmBajaModal(prev => ({ ...prev, detalles: e.target.value }))}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex gap-3">
+            <Button 
+              variant="secondary" 
+              className="flex-1 h-14 font-bold rounded-xl"
+              onClick={() => setConfirmBajaModal({ isOpen: false, itemId: null, nombre: "", motivo: "", detalles: "" })}
+              disabled={isSubmitting}
+            >
+              Cancelar
+            </Button>
+            <Button 
+              className="flex-1 h-14 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl shadow-lg shadow-red-100 disabled:opacity-50"
+              onClick={handleConfirmarBaja}
+              disabled={isSubmitting || !confirmBajaModal.motivo || !confirmBajaModal.detalles.trim()}
+            >
+              {isSubmitting ? (
+                <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
+              ) : (
+                "Confirmar Baja"
+              )}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );
