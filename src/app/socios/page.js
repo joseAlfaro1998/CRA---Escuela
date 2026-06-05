@@ -244,25 +244,36 @@ export default function SociosPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Cabecera y buscador */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-            <Users className="text-blue-700" size={32} aria-hidden="true" />
-            Gestión de Socios
-          </h2>
-          <p className="text-gray-600 text-lg mt-1">
-            Administra alumnos y profesores de la escuela.
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+            Gestión de <span className="text-blue-700">Socios</span>
+          </h1>
+          <p className="text-slate-500 font-medium mt-1">
+            Administra alumnos, profesores y personal de la escuela.
           </p>
         </div>
         
-        <div className="flex flex-col sm:flex-row gap-4 items-center w-full lg:w-auto">
-          <div className="relative w-full sm:w-80">
+        <Button 
+          onClick={() => setIsModalOpen(true)}
+          className="w-full sm:w-auto shadow-lg bg-blue-700 hover:bg-blue-800 text-white font-bold h-11 px-6 rounded-xl transition-all"
+          aria-haspopup="dialog"
+        >
+          <UserPlus className="mr-2" size={20} aria-hidden="true" />
+          Inscribir Socio
+        </Button>
+      </div>
+
+      {/* Buscador Inteligente y Filtros */}
+      <div className="flex flex-col gap-4 bg-white p-6 rounded-xl shadow-sm border border-gray-200">
+        <div className="flex flex-col sm:flex-row gap-4 items-center w-full">
+          <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} aria-hidden="true" />
             <input
               type="text"
               placeholder="Buscar por nombre o RUT..."
-              className="w-full h-12 pl-10 pr-12 bg-white border border-gray-300 text-gray-900 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all shadow-sm"
+              className="w-full h-12 pl-10 pr-12 bg-gray-50 border border-gray-200 text-gray-900 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all shadow-sm"
               value={searchTerm}
               onChange={handleSearch}
               aria-label="Buscar socios"
@@ -355,15 +366,6 @@ export default function SociosPage() {
               )}
             </div>
           </div>
-          
-          <Button 
-            onClick={() => setIsModalOpen(true)}
-            className="w-full sm:w-auto shadow-md"
-            aria-haspopup="dialog"
-          >
-            <UserPlus className="mr-2" size={24} aria-hidden="true" />
-            Inscribir Socio
-          </Button>
         </div>
       </div>
 

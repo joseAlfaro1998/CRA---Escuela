@@ -721,24 +721,28 @@ export default function AdminPage() {
 
   return (
     <div className="flex flex-col gap-6 max-w-[1600px] mx-auto">
-      <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      {/* Cabecera Estandarizada */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h2 className="text-3xl font-bold text-gray-900">Panel Admin</h2>
-          <p className="text-gray-600 text-lg mt-1">
-            Gestión de usuarios, roles y revisión de bitácora.
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">
+            Panel de <span className="text-blue-700">Administración</span>
+          </h1>
+          <p className="text-slate-500 font-medium mt-1">
+            Gestión de usuarios, roles y auditoría del sistema.
           </p>
         </div>
+        
         {actorRol === 'admin' && (
           <div className="flex flex-col items-end gap-2">
             <Button
               onClick={handleSyncBooks}
               disabled={isSyncing}
-              className={`shadow-md transition-all ${isSyncing ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-purple-600 hover:bg-purple-700 text-white'}`}
+              className={`shadow-lg transition-all h-11 px-6 rounded-xl font-bold ${isSyncing ? 'bg-slate-100 text-slate-500 cursor-not-allowed' : 'bg-purple-600 hover:bg-purple-700 text-white'}`}
             >
               {isSyncing ? (
                 <>
                   <Loader2 size={20} className="mr-2 animate-spin" />
-                  Sincronizando metadatos...
+                  Sincronizando...
                 </>
               ) : (
                 <>
@@ -747,7 +751,7 @@ export default function AdminPage() {
                 </>
               )}
             </Button>
-            <p className="text-[10px] text-gray-400 font-medium max-w-[250px] text-right leading-tight">
+            <p className="text-[8px] text-gray-400 font-medium max-w-[300px] text-right leading-tight uppercase tracking-wider">
               Completa automáticamente sinopsis y portadas faltantes usando bases de datos internacionales.
             </p>
           </div>
