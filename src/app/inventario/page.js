@@ -236,8 +236,8 @@ export default function InventarioPage() {
     }
   };
 
-  const cargarLibros = async () => {
-    setIsLoading(true);
+  const cargarLibros = async ({ showLoading = true } = {}) => {
+    if (showLoading) setIsLoading(true);
     try {
       const data = await librosService.obtenerLibros();
       setLibros(data || []); 
@@ -247,7 +247,7 @@ export default function InventarioPage() {
         description: "No se pudieron cargar los libros desde el servidor."
       });
     } finally {
-      setIsLoading(false);
+      if (showLoading) setIsLoading(false);
     }
   };
 
@@ -355,9 +355,9 @@ export default function InventarioPage() {
       toast.success("¡Libro agregado correctamente!", {
         id: loadingToast,
       });
-      await cargarLibros();
       setIsModalOpen(false);
       resetCreateForm();
+      void cargarLibros({ showLoading: false });
     } catch (error) {
       toast.error("Error al guardar", {
         id: loadingToast,

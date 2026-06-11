@@ -6,18 +6,73 @@ import { revalidatePath } from "next/cache";
 export async function agregarLibroAction(libro) {
   const supabase = await createClient();
 
-  const { error } = await supabase.rpc('agregar_libro', {
+  const stockTotal = parseInt(libro.stock_total);
+
+  const fullPayload = {
     p_isbn: libro.isbn,
     p_titulo: libro.titulo,
     p_autor: libro.autor,
     p_materia: libro.materia || null,
     p_editorial: libro.editorial || null,
     p_ubicacion: libro.ubicacion,
-    p_stock_total: parseInt(libro.stock_total)
-  });
+    p_stock_total: stockTotal,
+  };
 
-  if (error) {
-    throw new Error(error.message || "Error al agregar el libro.");
+  const legacyPayload = {
+    p_isbn: libro.isbn,
+    p_titulo: libro.titulo,
+    p_autor: libro.autor,
+    p_ubicacion: libro.ubicacion,
+    p_stock_total: stockTotal,
+  };
+
+  const isMissingFunctionError = (msg) => {
+    const m = String(msg ?? "");
+    return (
+      m.includes("Could not find the function") ||
+      m.includes("schema cache") ||
+      m.includes("function agregar_libro")
+    );
+  };
+
+  const normalizeDbError = (msg) => {
+    const m = String(msg ?? "");
+    if (m.toLowerCase().includes("duplicate") && m.toLowerCase().includes("isbn")) {
+      return "Ya existe un libro con ese ISBN.";
+    }
+    return m || "Error al agregar el libro.";
+  };
+
+  const { error: rpcErrorFull } = await supabase.rpc("agregar_libro", fullPayload);
+  if (rpcErrorFull) {
+    const msg = String(rpcErrorFull.message ?? "");
+    if (!isMissingFunctionError(msg)) {
+      throw new Error(normalizeDbError(msg));
+    }
+
+    const { error: rpcErrorLegacy } = await supabase.rpc("agregar_libro", legacyPayload);
+    if (rpcErrorLegacy) {
+      const legacyMsg = String(rpcErrorLegacy.message ?? "");
+      if (!isMissingFunctionError(legacyMsg)) {
+        throw new Error(normalizeDbError(legacyMsg));
+      }
+
+      const insertPayload = {
+        isbn: libro.isbn,
+        titulo: libro.titulo,
+        autor: libro.autor,
+        materia: libro.materia || null,
+        editorial: libro.editorial || null,
+        ubicacion: libro.ubicacion,
+        stock_total: stockTotal,
+        stock_disponible: stockTotal,
+      };
+
+      const { error: insertError } = await supabase.from("libros").insert(insertPayload);
+      if (insertError) {
+        throw new Error(normalizeDbError(insertError.message));
+      }
+    }
   }
 
   // Log bitacora

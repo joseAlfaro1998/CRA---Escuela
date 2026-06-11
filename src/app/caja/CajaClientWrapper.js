@@ -261,9 +261,9 @@ export default function CajaClientWrapper({ resumenDiario }) {
           <button
             onClick={exportarCierreDia}
             disabled={exporting || loading}
-            className="text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-1 rounded-lg flex items-center gap-1.5 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+            className="min-h-[40px] text-sm font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm hover:bg-emerald-100 transition-colors disabled:opacity-50"
           >
-            {exporting ? <Loader2 size={12} className="animate-spin" /> : <FileSpreadsheet size={12} />}
+            {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
             Exportar Cierre
           </button>
         </div>
