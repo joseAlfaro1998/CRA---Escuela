@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
+import { parseCajaDetalle } from "@/utils/caja";
 import * as XLSX from "xlsx";
 import { createUserWithAuth, listUsersForAdmin, updateUserPassword, updateUserRole, updateUserStatus } from "./actions";
 
@@ -142,7 +143,17 @@ export default function AdminPage() {
         return;
       }
 
-      setHistorialCaja(data || []);
+      setHistorialCaja(
+        (data || []).map((tx) => {
+          const parsed = parseCajaDetalle(tx.detalle);
+          return {
+            ...tx,
+            nombre_caja: parsed.nombre || "",
+            curso_caja: parsed.curso || "",
+            detalle_limpio: parsed.detalle || "",
+          };
+        })
+      );
     } catch {
       setHistorialCaja([]);
     }
@@ -520,11 +531,13 @@ export default function AdminPage() {
       }
 
       // Preparar datos para Excel
-      const cabeceras = ["Fecha/Hora", "Categoría", "Descripción", "Unidades", "Monto ($)", "Registrado por"];
+      const cabeceras = ["Fecha/Hora", "Nombre", "Curso", "Categoría", "Descripción", "Unidades", "Monto ($)", "Registrado por"];
       const ws_data = transacciones.map(t => [
         new Date(t.created_at).toLocaleString('es-CL'),
+        parseCajaDetalle(t.detalle).nombre || "—",
+        parseCajaDetalle(t.detalle).curso || "—",
         t.concepto || "",
-        t.detalle || "—",
+        parseCajaDetalle(t.detalle).detalle || "—",
         t.cantidad || 0,
         t.monto || 0,
         t.perfiles?.nombre_completo || "Sistema"
@@ -536,6 +549,8 @@ export default function AdminPage() {
       // Estilo básico (ancho de columnas)
       ws['!cols'] = [
         { wch: 20 }, // Fecha
+        { wch: 28 }, // Nombre
+        { wch: 14 }, // Curso
         { wch: 15 }, // Categoría
         { wch: 30 }, // Descripción
         { wch: 10 }, // Unidades
@@ -1401,7 +1416,7 @@ export default function AdminPage() {
                             {new Date(tx.created_at).toLocaleString("es-CL")}
                           </td>
                           <td className="py-3 px-4 font-semibold text-slate-900">{tx.concepto}</td>
-                          <td className="py-3 px-4 text-slate-600">{tx.detalle || "—"}</td>
+                          <td className="py-3 px-4 text-slate-600">{tx.detalle_limpio || "—"}</td>
                           <td className="py-3 px-4 text-right text-slate-700">{tx.cantidad}</td>
                           <td className="py-3 px-4 text-right font-bold text-emerald-700">
                             ${Number(tx.monto || 0).toLocaleString("es-CL")}
@@ -1420,7 +1435,9 @@ export default function AdminPage() {
                           <span className="font-bold text-slate-900">{tx.concepto}</span>
                           <span className="font-black text-emerald-700">${Number(tx.monto || 0).toLocaleString("es-CL")}</span>
                         </div>
-                      {tx.detalle && <p className="text-sm text-slate-600">{tx.detalle}</p>}
+                      {tx.nombre_caja && <p className="text-sm font-medium text-slate-700">{tx.nombre_caja}</p>}
+                      {tx.curso_caja && <p className="text-xs text-slate-500">{tx.curso_caja}</p>}
+                      {tx.detalle_limpio && <p className="text-sm text-slate-600">{tx.detalle_limpio}</p>}
                       <div className="flex justify-between items-center text-xs text-slate-500 mt-2 pt-2 border-t border-slate-100">
                         <span>{new Date(tx.created_at).toLocaleString("es-CL")}</span>
                         <span>{tx.perfiles?.nombre_completo || "—"}</span>

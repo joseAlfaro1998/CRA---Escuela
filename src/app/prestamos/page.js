@@ -27,12 +27,14 @@ export default function PrestamosPage() {
   const supabase = createClient();
   const [prestamos, setPrestamos] = useState([]);
   const [historial, setHistorial] = useState([]);
+  const [historialCargado, setHistorialCargado] = useState(false);
   const [libros, setLibros] = useState([]);
   const [activos, setActivos] = useState([]);
   const [socios, setSocios] = useState([]);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isHistorialLoading, setIsHistorialLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -93,6 +95,14 @@ export default function PrestamosPage() {
       cargarDatos();
     }
   }, [authLoading, user]);
+
+  useEffect(() => {
+    if (!mostrarHistorial || authLoading || !user || historialCargado || isHistorialLoading) {
+      return;
+    }
+
+    cargarHistorial();
+  }, [mostrarHistorial, authLoading, user, historialCargado, isHistorialLoading]);
 
   // Si el modal se cierra, también cerramos los menús de filtros.
   useEffect(() => {
@@ -262,7 +272,20 @@ export default function PrestamosPage() {
     }
   }, [formData.libro_id, formData.activo_id, formData.tipo_recurso, libros, activos]);
 
-  const cargarDatos = async () => {
+  const cargarHistorial = async () => {
+    setIsHistorialLoading(true);
+    try {
+      const historialData = await prestamosService.obtenerHistorialDetallado();
+      setHistorial(historialData || []);
+      setHistorialCargado(true);
+    } catch (error) {
+      console.error("Error al cargar historial:", error);
+    } finally {
+      setIsHistorialLoading(false);
+    }
+  };
+
+  const cargarDatos = async ({ includeHistorial = historialCargado } = {}) => {
     setIsLoading(true);
     try {
       const [prestamosData, librosData, activosData, sociosData, historialData] = await Promise.all([
@@ -270,13 +293,16 @@ export default function PrestamosPage() {
         librosService.obtenerLibros(),
         activosService.obtenerActivos(),
         sociosService.obtenerSocios(),
-        prestamosService.obtenerHistorialDetallado()
+        includeHistorial ? prestamosService.obtenerHistorialDetallado() : Promise.resolve(null)
       ]);
       setPrestamos(prestamosData || []);
-      setHistorial(historialData || []);
       setLibros(librosData || []);
       setActivos(activosData || []);
       setSocios(sociosData || []);
+      if (includeHistorial) {
+        setHistorial(historialData || []);
+        setHistorialCargado(true);
+      }
     } catch (error) {
       console.error("Error al cargar datos:", error);
     } finally {
@@ -466,6 +492,9 @@ export default function PrestamosPage() {
     const socioMatches = normalizeString(h.socio || "").includes(term);
     return itemMatches || socioMatches;
   });
+
+  const historialMostrandoSkeleton =
+    isHistorialLoading || (mostrarHistorial && !historialCargado);
 
   return (
     <div className="flex flex-col gap-6">
@@ -714,7 +743,7 @@ export default function PrestamosPage() {
             <>
               {/* Vista Mobile (Cards) - Historial */}
               <div className="md:hidden flex flex-col divide-y divide-gray-100">
-                {isLoading ? (
+                {historialMostrandoSkeleton ? (
                   <div className="p-4"><TableSkeleton rows={3} /></div>
                 ) : historialFiltrado.length === 0 ? (
                   <div className="p-8 text-center text-gray-500">No hay registros en el historial.</div>
@@ -776,7 +805,7 @@ export default function PrestamosPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {isLoading ? (
+                {historialMostrandoSkeleton ? (
                   <tr>
                     <td colSpan="6" className="p-0">
                       <TableSkeleton rows={5} />

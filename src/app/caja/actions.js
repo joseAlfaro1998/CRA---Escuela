@@ -2,6 +2,7 @@
 
 import { createClient } from "@/utils/supabase/server";
 import { revalidatePath } from "next/cache";
+import { serializeCajaDetalle } from "@/utils/caja";
 
 // INTENCIÓN: Centralizar las operaciones de la Caja CRA en acciones de servidor.
 // POR QUÉ: Evita exponer lógica directa a componentes de cliente, mejora la 
@@ -15,10 +16,18 @@ export async function registrarTransaccionAction(transaccion) {
     throw new Error("Usuario no autenticado");
   }
 
+  const nombre = String(transaccion?.nombre ?? "").trim();
+  const curso = String(transaccion?.curso ?? "").trim();
+  const detalle = String(transaccion?.detalle ?? "").trim();
+  const detallePersistido = serializeCajaDetalle({ nombre, curso, detalle });
+
   const { error } = await supabase
     .from('transacciones_caja')
     .insert([{
-      ...transaccion,
+      concepto: transaccion.concepto,
+      monto: transaccion.monto,
+      cantidad: transaccion.cantidad,
+      detalle: detallePersistido,
       perfil_id: authData.user.id
     }]);
 
@@ -33,7 +42,12 @@ export async function registrarTransaccionAction(transaccion) {
     accion: "registrar_transaccion",
     entidad: "transacciones_caja",
     entidad_id: null,
-    detalle: transaccion
+    detalle: {
+      ...transaccion,
+      nombre,
+      curso,
+      detalle,
+    }
   });
 
   // Revalidar para actualizar el resumen
