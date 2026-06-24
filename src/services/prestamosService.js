@@ -16,9 +16,13 @@ export const prestamosService = {
       .from("prestamos")
       .select(`
         *,
+        libro_id,
+        activo_id,
+        insumo_id,
         libros (titulo, autor),
         socios (nombre_completo, rut, tipo, curso),
-        activos (nombre, tipo, numero_serie, estado)
+        activos (nombre, tipo, numero_serie, estado),
+        insumos (nombre)
       `)
       .in("estado", ["Activo", "Atrasado", "prestado", "Devuelto"])
       .order("fecha_devolucion_estimada", { ascending: true });
@@ -50,6 +54,7 @@ export const prestamosService = {
       p_perfil_id: actorId,
       p_libro_id: prestamo.libro_id || null,
       p_activo_id: prestamo.activo_id || null,
+      p_insumo_id: prestamo.insumo_id || null,
       p_fecha_devolucion: prestamo.fecha_devolucion_estimada,
       p_cantidad: parseInt(prestamo.cantidad) || 1,
       p_observaciones: prestamo.observaciones || ""

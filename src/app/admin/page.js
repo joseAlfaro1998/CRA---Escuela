@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { Eye, EyeOff, KeyRound, DatabaseZap, Loader2, FileSpreadsheet, Download, Trash2 } from "lucide-react";
+import { Eye, EyeOff, KeyRound, DatabaseZap, Loader2, FileSpreadsheet, Download, Trash2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
@@ -531,17 +531,20 @@ export default function AdminPage() {
       }
 
       // Preparar datos para Excel
-      const cabeceras = ["Fecha/Hora", "Nombre", "Curso", "Categoría", "Descripción", "Unidades", "Monto ($)", "Registrado por"];
-      const ws_data = transacciones.map(t => [
-        new Date(t.created_at).toLocaleString('es-CL'),
-        parseCajaDetalle(t.detalle).nombre || "—",
-        parseCajaDetalle(t.detalle).curso || "—",
-        t.concepto || "",
-        parseCajaDetalle(t.detalle).detalle || "—",
-        t.cantidad || 0,
-        t.monto || 0,
-        t.perfiles?.nombre_completo || "Sistema"
-      ]);
+      const cabeceras = ["Fecha/Hora", "Nombre", "Curso", "Categoría", "Insumo/Servicio", "Unidades", "Monto ($)", "Registrado por"];
+      const ws_data = transacciones.map(t => {
+        const meta = parseCajaDetalle(t.detalle);
+        return [
+          new Date(t.created_at).toLocaleString('es-CL'),
+          meta.nombre || "—",
+          meta.curso || "—",
+          t.concepto || "",
+          meta.insumo_nombre || t.concepto || "—",
+          t.cantidad || 0,
+          t.monto || 0,
+          t.perfiles?.nombre_completo || "Sistema"
+        ];
+      });
 
       const final_data = [cabeceras, ...ws_data];
       const ws = XLSX.utils.aoa_to_sheet(final_data);
@@ -552,7 +555,7 @@ export default function AdminPage() {
         { wch: 28 }, // Nombre
         { wch: 14 }, // Curso
         { wch: 15 }, // Categoría
-        { wch: 30 }, // Descripción
+        { wch: 25 }, // Insumo/Servicio
         { wch: 10 }, // Unidades
         { wch: 12 }, // Monto
         { wch: 20 }  // Usuario
@@ -567,6 +570,114 @@ export default function AdminPage() {
     } catch (error) {
       console.error("Error al exportar histórico de caja:", error);
       toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setIsExportingCaja(false);
+    }
+  };
+
+  const exportarHistorialCajaPDF = async () => {
+    setIsExportingCaja(true);
+    const loadingToast = toast.loading("Generando plantilla PDF del historial completo...");
+
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+      });
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const marginX = 10;
+      const marginY = 10;
+      const headerBlockHeight = 14;
+      const tableX = marginX;
+      const tableY = marginY + headerBlockHeight;
+      const tableWidth = pageWidth - marginX * 2;
+      const tableHeight = pageHeight - tableY - marginY;
+      const headerHeight = 9;
+      
+      const FILAS_PLANTILLA = 40;
+      const rowHeight = (tableHeight - headerHeight) / FILAS_PLANTILLA;
+
+      const COLUMNAS_PLANTILLA = [
+        { label: "FECHA", width: 30 },
+        { label: "NOMBRE Y APELLIDO", width: 60 },
+        { label: "CURSO", width: 35 },
+        { label: "INSUMO / SERVICIO", width: 45 },
+        { label: "CANTIDAD", width: 20 }
+      ];
+
+      doc.setTextColor(51, 65, 85);
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.2);
+
+      doc.circle(marginX + 4.5, marginY + 4.5, 3.8);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("HISTORIAL COMPLETO DE VENTAS Y SERVICIOS CRA", marginX + 10, marginY + 5);
+      doc.line(marginX + 10, marginY + 5.8, pageWidth - marginX, marginY + 5.8);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      const fechaActual = new Date().toLocaleDateString("es-CL");
+      doc.text(`Generado: ${fechaActual}`, pageWidth - marginX, marginY + 5, { align: "right" });
+
+      doc.rect(tableX, tableY, tableWidth, tableHeight);
+
+      let cursorX = tableX;
+      COLUMNAS_PLANTILLA.forEach((col, index) => {
+        if (index > 0) {
+          doc.line(cursorX, tableY, cursorX, tableY + tableHeight);
+        }
+        const centerX = cursorX + col.width / 2;
+        const centerY = tableY + headerHeight / 2;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text(col.label, centerX, centerY + 1, { align: "center" });
+        cursorX += col.width;
+      });
+
+      doc.line(tableX, tableY + headerHeight, tableX + tableWidth, tableY + headerHeight);
+      for (let i = 1; i < FILAS_PLANTILLA; i += 1) {
+        const y = tableY + headerHeight + rowHeight * i;
+        doc.line(tableX, y, tableX + tableWidth, y);
+      }
+
+      historialCaja.slice(0, FILAS_PLANTILLA).forEach((fila, index) => {
+        const y = tableY + headerHeight + rowHeight * index + rowHeight / 2 + 1;
+        let textX = tableX + 1.8;
+        const meta = parseCajaDetalle(fila.detalle);
+
+        const truncateText = (text, maxLength) => {
+          if (!text) return "";
+          const str = String(text);
+          return str.length > maxLength ? str.substring(0, maxLength - 1) + "…" : str;
+        };
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(new Date(fila.created_at).toLocaleDateString('es-CL'), textX, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[0].width;
+        doc.text(truncateText(meta.nombre || fila.nombre_caja || "", 35), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[1].width;
+        doc.text(truncateText(meta.curso || fila.curso_caja || "", 18), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[2].width;
+        doc.text(truncateText(meta.insumo_nombre || fila.detalle_limpio || fila.concepto || "", 25), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[3].width;
+        doc.text(String(fila.cantidad || ""), textX + COLUMNAS_PLANTILLA[4].width / 2, y, {
+          baseline: "middle",
+          align: "center",
+        });
+      });
+
+      const nombreArchivo = `Plantilla_Historial_Caja_${fechaActual.replace(/\//g, '-')}.pdf`;
+      doc.save(nombreArchivo);
+      toast.success("Plantilla PDF generada con éxito.", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al generar plantilla PDF:", error);
+      toast.error("No se pudo generar la plantilla PDF.", { id: loadingToast });
     } finally {
       setIsExportingCaja(false);
     }
@@ -631,6 +742,126 @@ export default function AdminPage() {
     } catch (error) {
       console.error("Error al exportar histórico de agenda:", error);
       toast.error("No se pudo generar el reporte.", { id: loadingToast });
+    } finally {
+      setIsExportingAgenda(false);
+    }
+  };
+
+  const exportarHistorialAgendaPDF = async () => {
+    setIsExportingAgenda(true);
+    const loadingToast = toast.loading("Generando plantilla PDF del historial de agendamientos...");
+
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({
+        orientation: "portrait",
+        unit: "mm",
+        format: "a4",
+      });
+
+      const { data: agendamientos, error } = await supabase
+        .from('uso_espacio')
+        .select('*')
+        .order('fecha_actividad', { ascending: false })
+        .order('hora_inicio', { ascending: false })
+        .limit(40); // Limit to fit on one page for simplicity
+
+      if (error) throw error;
+
+      if (!agendamientos || agendamientos.length === 0) {
+        toast.info("No hay registros en el historial de agenda.", { id: loadingToast });
+        return;
+      }
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const marginX = 10;
+      const marginY = 10;
+      const headerBlockHeight = 14;
+      const tableX = marginX;
+      const tableY = marginY + headerBlockHeight;
+      const tableWidth = pageWidth - marginX * 2;
+      const tableHeight = pageHeight - tableY - marginY;
+      const headerHeight = 9;
+      
+      const FILAS_PLANTILLA = 40;
+      const rowHeight = (tableHeight - headerHeight) / FILAS_PLANTILLA;
+
+      const COLUMNAS_PLANTILLA = [
+        { label: "FECHA Y HORA", width: 35 },
+        { label: "ACTIVIDAD", width: 45 },
+        { label: "PROFESOR", width: 40 },
+        { label: "CURSO", width: 35 },
+        { label: "ESTADO", width: 35 }
+      ];
+
+      doc.setTextColor(51, 65, 85);
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.2);
+
+      doc.circle(marginX + 4.5, marginY + 4.5, 3.8);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("HISTORIAL COMPLETO DE AGENDAMIENTOS CRA", marginX + 10, marginY + 5);
+      doc.line(marginX + 10, marginY + 5.8, pageWidth - marginX, marginY + 5.8);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      const fechaActual = new Date().toLocaleDateString("es-CL");
+      doc.text(`Generado: ${fechaActual}`, pageWidth - marginX, marginY + 5, { align: "right" });
+
+      doc.rect(tableX, tableY, tableWidth, tableHeight);
+
+      let cursorX = tableX;
+      COLUMNAS_PLANTILLA.forEach((col, index) => {
+        if (index > 0) {
+          doc.line(cursorX, tableY, cursorX, tableY + tableHeight);
+        }
+        const centerX = cursorX + col.width / 2;
+        const centerY = tableY + headerHeight / 2;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text(col.label, centerX, centerY + 1, { align: "center" });
+        cursorX += col.width;
+      });
+
+      doc.line(tableX, tableY + headerHeight, tableX + tableWidth, tableY + headerHeight);
+      for (let i = 1; i < FILAS_PLANTILLA; i += 1) {
+        const y = tableY + headerHeight + rowHeight * i;
+        doc.line(tableX, y, tableX + tableWidth, y);
+      }
+
+      agendamientos.slice(0, FILAS_PLANTILLA).forEach((fila, index) => {
+        const y = tableY + headerHeight + rowHeight * index + rowHeight / 2 + 1;
+        let textX = tableX + 1.8;
+
+        const horaTexto = `${fila.hora_inicio?.substring(0, 5) || ""} - ${fila.estado === 'activo' ? 'En curso' : (fila.hora_fin_real?.substring(0, 5) || "")}`;
+
+        const truncateText = (text, maxLength) => {
+          if (!text) return "";
+          const str = String(text);
+          return str.length > maxLength ? str.substring(0, maxLength - 1) + "…" : str;
+        };
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(truncateText(`${fila.fecha_actividad} / ${horaTexto}`, 22), textX, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[0].width;
+        doc.text(truncateText(fila.tipo_uso, 25), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[1].width;
+        doc.text(truncateText(fila.profesor, 22), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[2].width;
+        doc.text(truncateText(fila.curso, 18), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[3].width;
+        doc.text(truncateText(fila.estado === 'activo' ? 'En curso' : 'Finalizado', 18), textX + 1.5, y, { baseline: "middle" });
+      });
+
+      const nombreArchivo = `Plantilla_Historial_Agenda_${fechaActual.replace(/\//g, '-')}.pdf`;
+      doc.save(nombreArchivo);
+      toast.success("Plantilla PDF generada con éxito.", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al generar plantilla PDF:", error);
+      toast.error("No se pudo generar la plantilla PDF.", { id: loadingToast });
     } finally {
       setIsExportingAgenda(false);
     }
@@ -729,6 +960,136 @@ export default function AdminPage() {
     } catch (error) {
       console.error("Error al exportar bajas:", error);
       toast.error("No se pudo generar el reporte de bajas.", { id: loadingToast });
+    } finally {
+      setIsExportingBajas(false);
+    }
+  };
+
+  const exportarHistorialBajasPDF = async () => {
+    setIsExportingBajas(true);
+    const loadingToast = toast.loading("Generando plantilla PDF del reporte de bajas...");
+
+    try {
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+      });
+
+      const { data: bajas, error } = await supabase
+        .from('bajas_inventario')
+        .select(`
+          id,
+          fecha_baja,
+          tipo_recurso,
+          identificador,
+          nombre_recurso,
+          cantidad,
+          motivo,
+          detalles,
+          perfiles:procesado_por (nombre_completo)
+        `)
+        .order('fecha_baja', { ascending: false })
+        .limit(25); // Limit to fit on one landscape page
+
+      if (error) throw error;
+
+      if (!bajas || bajas.length === 0) {
+        toast.info("No se registran bajas en el historial del sistema.", { id: loadingToast });
+        return;
+      }
+
+      const pageWidth = doc.internal.pageSize.getWidth();
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const marginX = 10;
+      const marginY = 10;
+      const headerBlockHeight = 14;
+      const tableX = marginX;
+      const tableY = marginY + headerBlockHeight;
+      const tableWidth = pageWidth - marginX * 2;
+      const tableHeight = pageHeight - tableY - marginY;
+      const headerHeight = 9;
+      
+      const FILAS_PLANTILLA = 25;
+      const rowHeight = (tableHeight - headerHeight) / FILAS_PLANTILLA;
+
+      const COLUMNAS_PLANTILLA = [
+        { label: "FECHA", width: 25 },
+        { label: "TIPO", width: 25 },
+        { label: "NOMBRE DEL RECURSO", width: 60 },
+        { label: "CANTIDAD", width: 25 },
+        { label: "MOTIVO", width: 45 },
+        { label: "AUTORIZADO POR", width: 45 },
+        { label: "FIRMA", width: 52 }
+      ];
+
+      doc.setTextColor(51, 65, 85);
+      doc.setDrawColor(148, 163, 184);
+      doc.setLineWidth(0.2);
+
+      doc.circle(marginX + 4.5, marginY + 4.5, 3.8);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12);
+      doc.text("REPORTE MAESTRO DE BAJAS Y MERMAS CRA", marginX + 10, marginY + 5);
+      doc.line(marginX + 10, marginY + 5.8, pageWidth - marginX, marginY + 5.8);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(10);
+      const fechaActual = new Date().toLocaleDateString("es-CL");
+      doc.text(`Generado: ${fechaActual}`, pageWidth - marginX, marginY + 5, { align: "right" });
+
+      doc.rect(tableX, tableY, tableWidth, tableHeight);
+
+      let cursorX = tableX;
+      COLUMNAS_PLANTILLA.forEach((col, index) => {
+        if (index > 0) {
+          doc.line(cursorX, tableY, cursorX, tableY + tableHeight);
+        }
+        const centerX = cursorX + col.width / 2;
+        const centerY = tableY + headerHeight / 2;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(9);
+        doc.text(col.label, centerX, centerY + 1, { align: "center" });
+        cursorX += col.width;
+      });
+
+      doc.line(tableX, tableY + headerHeight, tableX + tableWidth, tableY + headerHeight);
+      for (let i = 1; i < FILAS_PLANTILLA; i += 1) {
+        const y = tableY + headerHeight + rowHeight * i;
+        doc.line(tableX, y, tableX + tableWidth, y);
+      }
+
+      bajas.slice(0, FILAS_PLANTILLA).forEach((fila, index) => {
+        const y = tableY + headerHeight + rowHeight * index + rowHeight / 2 + 1;
+        let textX = tableX + 1.8;
+
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(new Date(fila.fecha_baja).toLocaleDateString('es-CL'), textX, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[0].width;
+        doc.text(String(fila.tipo_recurso || "N/A"), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[1].width;
+        doc.text(String(fila.nombre_recurso || "Desconocido").substring(0, 40), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[2].width;
+        doc.text(String(fila.cantidad || 0), textX + COLUMNAS_PLANTILLA[3].width / 2, y, {
+          baseline: "middle",
+          align: "center",
+        });
+        textX += COLUMNAS_PLANTILLA[3].width;
+        doc.text(String(fila.motivo || "No especificado").substring(0, 30), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[4].width;
+        doc.text(String(fila.perfiles?.nombre_completo || "Sistema").substring(0, 25), textX + 1.5, y, { baseline: "middle" });
+        textX += COLUMNAS_PLANTILLA[5].width;
+        // Firma area is left blank intentionally
+      });
+
+      const nombreArchivo = `Plantilla_Reporte_Bajas_${fechaActual.replace(/\//g, '-')}.pdf`;
+      doc.save(nombreArchivo);
+      toast.success("Plantilla PDF generada con éxito.", { id: loadingToast });
+    } catch (error) {
+      console.error("Error al generar plantilla PDF:", error);
+      toast.error("No se pudo generar la plantilla PDF.", { id: loadingToast });
     } finally {
       setIsExportingBajas(false);
     }
@@ -1244,7 +1605,7 @@ export default function AdminPage() {
                     <thead className="bg-gray-50 border-b border-gray-200">
                       <tr className="text-left text-gray-600">
                         <th className="py-3 px-4 font-semibold">Fecha de Inicio</th>
-                        <th className="py-3 px-4 font-semibold">Libro o Activo</th>
+                        <th className="py-3 px-4 font-semibold">Recurso Prestado</th>
                         <th className="py-3 px-4 font-semibold">Alumno / Socio</th>
                         <th className="py-3 px-4 font-semibold">Curso</th>
                         <th className="py-3 px-4 font-semibold">Encargado / Bibliotecario</th>
@@ -1352,18 +1713,33 @@ export default function AdminPage() {
             {/* Tarjetas Resumen */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2">
               <h3 className="text-lg font-bold text-slate-800">Resumen de Transacciones</h3>
-              <Button
-                onClick={handleExportHistoricoCaja}
-                disabled={isExportingCaja}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all"
-              >
-                {isExportingCaja ? (
-                  <Loader2 size={18} className="animate-spin" />
-                ) : (
-                  <Download size={18} />
-                )}
-                Descargar Historial Completo
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={handleExportHistoricoCaja}
+                  disabled={isExportingCaja || !historialCaja.length}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all h-11"
+                >
+                  {isExportingCaja ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Download size={18} />
+                  )}
+                  Descargar Historial
+                </Button>
+                <Button
+                  onClick={exportarHistorialCajaPDF}
+                  disabled={isExportingCaja || !historialCaja.length}
+                  variant="outline"
+                  className="border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-bold flex items-center gap-2 shadow-sm transition-all h-11"
+                >
+                  {isExportingCaja ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Printer size={18} />
+                  )}
+                  Plantilla PDF
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -1403,7 +1779,6 @@ export default function AdminPage() {
                       <tr>
                         <th className="py-3 px-4 font-semibold rounded-tl-lg">Fecha</th>
                         <th className="py-3 px-4 font-semibold">Concepto</th>
-                        <th className="py-3 px-4 font-semibold">Detalle</th>
                         <th className="py-3 px-4 font-semibold text-right">Cant.</th>
                         <th className="py-3 px-4 font-semibold text-right">Monto</th>
                         <th className="py-3 px-4 font-semibold rounded-tr-lg">Responsable</th>
@@ -1416,7 +1791,6 @@ export default function AdminPage() {
                             {new Date(tx.created_at).toLocaleString("es-CL")}
                           </td>
                           <td className="py-3 px-4 font-semibold text-slate-900">{tx.concepto}</td>
-                          <td className="py-3 px-4 text-slate-600">{tx.detalle_limpio || "—"}</td>
                           <td className="py-3 px-4 text-right text-slate-700">{tx.cantidad}</td>
                           <td className="py-3 px-4 text-right font-bold text-emerald-700">
                             ${Number(tx.monto || 0).toLocaleString("es-CL")}
@@ -1455,18 +1829,33 @@ export default function AdminPage() {
           <div className="p-4 md:p-4 px-4 pb-24 md:pb-4 space-y-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-2 px-1">
               <h3 className="text-lg font-bold text-slate-800">Uso de Dependencias CRA</h3>
-              <Button
-                onClick={handleExportHistoricoAgenda}
-                disabled={isExportingAgenda}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all"
-              >
-                {isExportingAgenda ? (
-                  <Loader2 size={18} className="animate-spin" />
-                ) : (
-                  <Download size={18} />
-                )}
-                Descargar Historial de Agendamientos
-              </Button>
+              <div className="flex gap-2">
+                <Button
+                  onClick={handleExportHistoricoAgenda}
+                  disabled={isExportingAgenda}
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-2 shadow-sm transition-all"
+                >
+                  {isExportingAgenda ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Download size={18} />
+                  )}
+                  Descargar Historial de Agendamientos
+                </Button>
+                <Button
+                  onClick={exportarHistorialAgendaPDF}
+                  disabled={isExportingAgenda}
+                  variant="outline"
+                  className="border-emerald-200 text-emerald-700 hover:bg-emerald-100 font-bold flex items-center gap-2 shadow-sm transition-all"
+                >
+                  {isExportingAgenda ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Printer size={18} />
+                  )}
+                  Plantilla PDF
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
@@ -1598,21 +1987,6 @@ export default function AdminPage() {
                 recursos dañados y salidas definitivas del inventario.
               </p>
 
-              <div className="flex justify-center">
-                <Button
-                  onClick={handleExportHistoricoBajas}
-                  disabled={isExportingBajas}
-                  className="w-full md:w-auto px-8 h-16 bg-gradient-to-r from-slate-900 to-red-900 hover:from-black hover:to-red-950 text-white font-black text-lg rounded-2xl shadow-xl shadow-red-100 transition-all active:scale-95 flex items-center justify-center gap-3 border-none"
-                >
-                  {isExportingBajas ? (
-                    <Loader2 size={24} className="animate-spin" />
-                  ) : (
-                    <FileSpreadsheet size={24} />
-                  )}
-                  {isExportingBajas ? "Compilando Reporte..." : "Exportar Reporte de Bajas"}
-                </Button>
-              </div>
-              
               <div className="mt-8 pt-6 border-t border-red-100 flex flex-col sm:flex-row items-center justify-center gap-6 text-sm font-bold text-slate-400">
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-emerald-500"></div>
@@ -1620,13 +1994,42 @@ export default function AdminPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-blue-500"></div>
-                  Relación de Perfiles
+                  Formato .pdf
                 </div>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 rounded-full bg-purple-500"></div>
                   Auditoría Completa
                 </div>
               </div>
+            </div>
+            
+            <div className="flex flex-col sm:flex-row gap-4 mt-4 w-full max-w-2xl justify-center">
+                <Button
+                  onClick={handleExportHistoricoBajas}
+                  disabled={isExportingBajas}
+                  variant="outline"
+                  className="w-full sm:w-auto px-6 h-12 border-red-200 text-red-700 hover:bg-red-50 font-bold rounded-xl flex items-center justify-center gap-2"
+                >
+                  {isExportingBajas ? (
+                    <Loader2 size={20} className="animate-spin" />
+                  ) : (
+                    <FileSpreadsheet size={20} />
+                  )}
+                  {isExportingBajas ? "Exportando..." : "Descargar Excel (.xlsx)"}
+                </Button>
+                
+                <Button
+                  onClick={exportarHistorialBajasPDF}
+                  disabled={isExportingBajas}
+                  className="w-full sm:w-auto px-6 h-12 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-md"
+                >
+                  {isExportingBajas ? (
+                    <Loader2 size={20} className="animate-spin" />
+                  ) : (
+                    <Printer size={20} />
+                  )}
+                  {isExportingBajas ? "Generando..." : "Imprimir Acta PDF"}
+                </Button>
             </div>
           </div>
         )}

@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { registrarTransaccionAction } from "./actions";
-import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2, FileSpreadsheet, FileDown } from "lucide-react";
+import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2, FileSpreadsheet, FileDown, Search, ChevronDown, X } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
 import { parseCajaDetalle } from "@/utils/caja";
+import { sociosService } from "@/services/sociosService";
+import { insumosService } from "@/services/insumosService";
+import { normalizeString } from "@/utils/helpers";
 import * as XLSX from "xlsx";
 
 // INTENCIÓN: Componente cliente ligero (Mobile-First) para la Caja CRA.
@@ -15,11 +18,11 @@ import * as XLSX from "xlsx";
 export default function CajaClientWrapper({ resumenDiario }) {
   const FILAS_PLANTILLA = 30;
   const COLUMNAS_PLANTILLA = [
-    { key: "fecha", label: "FECHA", width: 26 },
-    { key: "nombre", label: "NOMBRE Y APELLIDO", width: 56 },
-    { key: "curso", label: "CURSO", width: 28 },
-    { key: "insumo", label: "INSUMO", width: 36 },
-    { key: "cantidad", label: "CANTIDAD", width: 26 },
+    { key: "fecha", label: "FECHA", width: 25 },
+    { key: "nombre", label: "NOMBRE Y APELLIDO", width: 70 },
+    { key: "curso", label: "CURSO", width: 30 },
+    { key: "insumo", label: "INSUMO", width: 45 },
+    { key: "cantidad", label: "CANTIDAD", width: 20 },
   ];
 
   const authContext = useAuth();
@@ -29,14 +32,68 @@ export default function CajaClientWrapper({ resumenDiario }) {
   const [exporting, setExporting] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [printingTemplate, setPrintingTemplate] = useState(false);
+  
+  // Estados para búsqueda de socios
+  const [socios, setSocios] = useState([]);
+  const [isSocioComboboxOpen, setIsSocioComboboxOpen] = useState(false);
+  const [socioSearch, setSocioSearch] = useState("");
+  const socioComboboxRef = useRef(null);
+
+  // Estados para insumos
+  const [insumosVenta, setInsumosVenta] = useState([]);
+
   const [formData, setFormData] = useState({
     concepto: "Venta Insumo",
     nombre: "",
     curso: "",
     monto: "",
     cantidad: 1,
-    detalle: ""
+    insumo_id: "",
+    insumo_nombre: ""
   });
+
+  // Cargar socios e insumos al montar el componente
+  useEffect(() => {
+    const cargarDatos = async () => {
+      try {
+        const [sociosData, insumosData] = await Promise.all([
+          sociosService.obtenerSocios(),
+          insumosService.obtenerInsumos()
+        ]);
+        setSocios(sociosData || []);
+        
+        // Filtrar solo insumos consumibles con stock > 0
+        const insumosParaVender = (insumosData || []).filter(i => !i.es_prestable && i.stock_disponible > 0);
+        setInsumosVenta(insumosParaVender);
+      } catch (error) {
+        console.error("Error al cargar datos:", error);
+      }
+    };
+    cargarDatos();
+  }, []);
+
+  // Filtrar socios según la búsqueda
+  const sociosFiltrados = useMemo(() => {
+    const search = normalizeString(socioSearch);
+    if (!search) return socios.slice(0, 50); // Mostrar los primeros 50 si no hay búsqueda
+
+    return socios.filter((s) => {
+      const nombre = normalizeString(s.nombre_completo);
+      const rut = normalizeString(s.rut);
+      return nombre.includes(search) || rut.includes(search);
+    }).slice(0, 50); // Limitar a 50 resultados para rendimiento
+  }, [socios, socioSearch]);
+
+  // Cerrar combobox al hacer clic fuera
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (socioComboboxRef.current && !socioComboboxRef.current.contains(event.target)) {
+        setIsSocioComboboxOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const construirFilasPlantilla = (transacciones = []) => {
     const filasConDatos = transacciones.slice(0, FILAS_PLANTILLA).map((t) => ({
@@ -237,10 +294,9 @@ export default function CajaClientWrapper({ resumenDiario }) {
           ...t,
           nombre: meta.nombre || "",
           curso: meta.curso || "",
-          detalleLimpio: meta.detalle || "",
           fechaHora: new Date(t.created_at).toLocaleString("es-CL"),
           fecha: new Date(t.created_at).toLocaleDateString("es-CL"),
-          insumo: meta.detalle || t.concepto || "",
+          insumo: meta.insumo_nombre || t.concepto || "",
         };
       }),
     };
@@ -259,13 +315,13 @@ export default function CajaClientWrapper({ resumenDiario }) {
       }
 
       // Preparar datos para Excel
-      const cabeceras = ["Fecha/Hora", "Nombre", "Curso", "Categoría", "Descripción", "Unidades", "Monto ($)"];
+      const cabeceras = ["Fecha/Hora", "Nombre", "Curso", "Categoría", "Insumo/Servicio", "Unidades", "Monto ($)"];
       const ws_data = transacciones.map(t => [
         t.fechaHora,
         t.nombre || "—",
         t.curso || "—",
         t.concepto || "",
-        t.detalleLimpio || "—",
+        t.insumo || "—",
         t.cantidad || 0,
         t.monto || 0
       ]);
@@ -279,7 +335,7 @@ export default function CajaClientWrapper({ resumenDiario }) {
         { wch: 28 }, // Nombre
         { wch: 14 }, // Curso
         { wch: 15 }, // Categoría
-        { wch: 30 }, // Descripción
+        { wch: 30 }, // Insumo/Servicio
         { wch: 10 }, // Unidades
         { wch: 12 }  // Monto
       ];
@@ -366,17 +422,23 @@ export default function CajaClientWrapper({ resumenDiario }) {
         const y = tableY + headerHeight + rowHeight * index + rowHeight / 2 + 1;
         let textX = tableX + 1.8;
 
+        const truncateText = (text, maxLength) => {
+          if (!text) return "";
+          const str = String(text);
+          return str.length > maxLength ? str.substring(0, maxLength - 1) + "…" : str;
+        };
+
         doc.setFont("helvetica", "normal");
         doc.setFontSize(8);
-        doc.text(String(fila.fecha || ""), textX, y, { baseline: "middle" });
+        doc.text(truncateText(fila.fecha, 14), textX, y, { baseline: "middle" });
         textX += COLUMNAS_PLANTILLA[0].width;
-        doc.text(String(fila.nombre || ""), textX + 1.5, y, { baseline: "middle" });
+        doc.text(truncateText(fila.nombre, 45), textX + 1.5, y, { baseline: "middle" });
         textX += COLUMNAS_PLANTILLA[1].width;
-        doc.text(String(fila.curso || ""), textX + 1.5, y, { baseline: "middle" });
+        doc.text(truncateText(fila.curso, 18), textX + 1.5, y, { baseline: "middle" });
         textX += COLUMNAS_PLANTILLA[2].width;
-        doc.text(String(fila.insumo || ""), textX + 1.5, y, { baseline: "middle" });
+        doc.text(truncateText(fila.insumo, 30), textX + 1.5, y, { baseline: "middle" });
         textX += COLUMNAS_PLANTILLA[3].width;
-        doc.text(String(fila.cantidad || ""), textX + COLUMNAS_PLANTILLA[4].width / 2, y, {
+        doc.text(truncateText(fila.cantidad, 10), textX + COLUMNAS_PLANTILLA[4].width / 2, y, {
           baseline: "middle",
           align: "center",
         });
@@ -422,12 +484,13 @@ export default function CajaClientWrapper({ resumenDiario }) {
           setPrintingTemplate(false);
         };
 
-        setTimeout(() => {
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
-          toast.success("Se abrió el dialogo de impresión.", { id: loadingToast });
-          setTimeout(cleanup, 1500);
-        }, 300);
+        // Imprimir inmediatamente para no perder el contexto del gesto del usuario
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        toast.success("Se abrió el dialogo de impresión.", { id: loadingToast });
+        
+        // Limpiar después de que se cierre el diálogo (o después de un tiempo razonable)
+        setTimeout(cleanup, 2000);
       })
       .catch((error) => {
         console.error("Error al imprimir plantilla:", error);
@@ -435,6 +498,21 @@ export default function CajaClientWrapper({ resumenDiario }) {
         setPrintingTemplate(false);
       });
   };
+
+  // Efecto para calcular el monto automático si es Venta Insumo
+  useEffect(() => {
+    if (formData.concepto === "Venta Insumo") {
+      const insumo = insumosVenta.find(i => String(i.id) === String(formData.insumo_id));
+      const precio = insumo?.precio_venta || 0;
+      const cantidad = parseInt(formData.cantidad, 10) || 0;
+      const nuevoMonto = precio * cantidad;
+      
+      setFormData(prev => {
+        if (prev.monto === nuevoMonto) return prev;
+        return { ...prev, monto: nuevoMonto };
+      });
+    }
+  }, [formData.insumo_id, formData.cantidad, formData.concepto, insumosVenta]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -451,13 +529,20 @@ export default function CajaClientWrapper({ resumenDiario }) {
     const loadingToast = toast.loading("Registrando transacción...");
     
     try {
+      if (formData.concepto === "Venta Insumo" && !formData.insumo_id) {
+        toast.error("Seleccione un insumo para vender", { id: loadingToast });
+        setLoading(false);
+        return;
+      }
+
       await registrarTransaccionAction({
         concepto: formData.concepto,
         nombre: formData.nombre,
         curso: formData.curso,
         monto: parseInt(formData.monto, 10),
         cantidad: parseInt(formData.cantidad, 10),
-        detalle: formData.detalle
+        insumo_id: formData.concepto === "Venta Insumo" ? formData.insumo_id : null,
+        insumo_nombre: formData.concepto === "Venta Insumo" ? formData.insumo_nombre : ""
       });
 
       toast.success("Transacción registrada con éxito", { id: loadingToast });
@@ -466,7 +551,8 @@ export default function CajaClientWrapper({ resumenDiario }) {
       window.location.reload();
       
       // Reiniciar formulario manteniendo el concepto
-      setFormData(prev => ({ ...prev, nombre: "", curso: "", monto: "", cantidad: 1, detalle: "" }));
+      setFormData(prev => ({ ...prev, nombre: "", curso: "", monto: "", cantidad: 1 }));
+      setSocioSearch("");
     } catch (error) {
       toast.error(error.message || "Error al registrar", { id: loadingToast });
     } finally {
@@ -521,36 +607,136 @@ export default function CajaClientWrapper({ resumenDiario }) {
                 id="concepto"
                 name="concepto"
                 value={formData.concepto}
-                onChange={handleChange}
+                onChange={(e) => {
+                  handleChange(e);
+                  // Si cambiamos de concepto, limpiamos la selección de insumo
+                  if (e.target.value !== "Venta Insumo") {
+                    setFormData(prev => ({ ...prev, concepto: e.target.value, insumo_id: "", insumo_nombre: "" }));
+                  }
+                }}
                 className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 disabled={loading}
               >
                 <option value="Venta Insumo">Venta Insumo</option>
                 <option value="Impresiones">Impresiones</option>
                 <option value="Fotocopias">Fotocopias</option>
+                <option value="Otro">Otro (Especificar en detalle)</option>
               </select>
             </div>
 
-            <div>
+            {formData.concepto === "Venta Insumo" && (
+              <div>
+                <label htmlFor="insumo_id" className="block text-sm font-medium text-slate-700 mb-1">
+                  Insumo a Vender <span className="text-red-500">*</span>
+                </label>
+                <select
+                  id="insumo_id"
+                  name="insumo_id"
+                  value={formData.insumo_id}
+                  onChange={(e) => {
+                    const selected = insumosVenta.find(i => String(i.id) === e.target.value);
+                    setFormData(prev => ({
+                      ...prev,
+                      insumo_id: e.target.value,
+                      insumo_nombre: selected ? selected.nombre : ""
+                    }));
+                  }}
+                  className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  required
+                  disabled={loading}
+                >
+                  <option value="" disabled>-- Seleccione un insumo --</option>
+                  {insumosVenta.length === 0 ? (
+                    <option value="" disabled>No hay insumos disponibles para venta</option>
+                  ) : (
+                    insumosVenta.map((insumo) => (
+                      <option key={insumo.id} value={insumo.id}>
+                        {insumo.nombre} (Disp: {insumo.stock_disponible})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            )}
+
+            <div className="relative" ref={socioComboboxRef}>
               <label htmlFor="nombre" className="block text-sm font-medium text-slate-700 mb-1">
-                Nombre
+                Socio (Seleccionar de la lista)
               </label>
-              <input
-                type="text"
-                id="nombre"
-                name="nombre"
-                value={formData.nombre}
-                onChange={handleChange}
-                placeholder='Ej: "Juan Perez"'
-                className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                required
-                disabled={loading}
-              />
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <Search className="h-4 w-4 text-slate-400" />
+                </div>
+                <input
+                  type="text"
+                  id="socio-search"
+                  placeholder="Buscar socio por nombre o RUT..."
+                  value={socioSearch || formData.nombre}
+                  onChange={(e) => {
+                    setSocioSearch(e.target.value);
+                    setFormData(prev => ({ ...prev, nombre: e.target.value }));
+                    setIsSocioComboboxOpen(true);
+                  }}
+                  onFocus={() => setIsSocioComboboxOpen(true)}
+                  className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg pl-10 pr-10 p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  disabled={loading}
+                  autoComplete="off"
+                />
+                {(socioSearch || formData.nombre) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSocioSearch("");
+                      setFormData(prev => ({ ...prev, nombre: "", curso: "" }));
+                    }}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600"
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </div>
+
+              {isSocioComboboxOpen && (
+                <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+                  {sociosFiltrados.length === 0 ? (
+                    <div className="p-4 text-center text-sm text-slate-500 italic">
+                      No se encontraron socios. Puede escribir el nombre manualmente.
+                    </div>
+                  ) : (
+                    sociosFiltrados.map((socio) => (
+                      <button
+                        key={socio.id}
+                        type="button"
+                        onClick={() => {
+                          setFormData(prev => ({ 
+                            ...prev, 
+                            nombre: socio.nombre_completo,
+                            curso: socio.curso || (socio.tipo === "Profesor" ? "Profesor" : "")
+                          }));
+                          setSocioSearch(socio.nombre_completo);
+                          setIsSocioComboboxOpen(false);
+                        }}
+                        className="w-full flex flex-col p-3 text-left hover:bg-blue-50 transition-colors border-b border-slate-50 last:border-0"
+                      >
+                        <span className="font-bold text-sm text-slate-900">{socio.nombre_completo}</span>
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="text-xs text-slate-500">{socio.rut}</span>
+                          {socio.curso && (
+                            <span className="text-[10px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-bold">
+                              {socio.curso}
+                            </span>
+                          )}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
               <label htmlFor="curso" className="block text-sm font-medium text-slate-700 mb-1">
-                Curso
+                Curso / Departamento
               </label>
               <input
                 type="text"
@@ -558,7 +744,7 @@ export default function CajaClientWrapper({ resumenDiario }) {
                 name="curso"
                 value={formData.curso}
                 onChange={handleChange}
-                placeholder='Ej: "4to B"'
+                placeholder='Ej: "4to B" o "Lenguaje"'
                 className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
                 disabled={loading}
               />
@@ -567,7 +753,7 @@ export default function CajaClientWrapper({ resumenDiario }) {
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label htmlFor="monto" className="block text-sm font-medium text-slate-700 mb-1">
-                  Monto Total ($)
+                  Monto Total ($) {formData.concepto === "Venta Insumo" && <span className="text-[10px] text-blue-600 font-bold">(Auto)</span>}
                 </label>
                 <input
                   type="number"
@@ -576,11 +762,15 @@ export default function CajaClientWrapper({ resumenDiario }) {
                   value={formData.monto}
                   onChange={handleChange}
                   inputMode="numeric"
-                  placeholder="Ej: 500"
-                  className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  placeholder={formData.concepto === "Venta Insumo" ? "0" : "Ej: 500"}
+                  className={`w-full text-slate-900 border rounded-lg p-3 outline-none transition-all ${
+                    formData.concepto === "Venta Insumo" 
+                      ? "bg-slate-50 border-blue-200 font-bold text-blue-700 cursor-not-allowed" 
+                      : "bg-white border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  }`}
                   required
                   min="1"
-                  disabled={loading}
+                  disabled={loading || formData.concepto === "Venta Insumo"}
                 />
               </div>
               
@@ -601,22 +791,6 @@ export default function CajaClientWrapper({ resumenDiario }) {
                   disabled={loading}
                 />
               </div>
-            </div>
-
-            <div>
-              <label htmlFor="detalle" className="block text-sm font-medium text-slate-700 mb-1">
-                Detalle (Opcional)
-              </label>
-              <input
-                type="text"
-                id="detalle"
-                name="detalle"
-                value={formData.detalle}
-                onChange={handleChange}
-                placeholder='Ej: "3 Cartulinas"'
-                className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-                disabled={loading}
-              />
             </div>
 
             <button

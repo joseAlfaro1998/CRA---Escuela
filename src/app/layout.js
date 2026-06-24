@@ -33,7 +33,24 @@ export default function RootLayout({ children }) {
   return (
     <html lang="es">
       <body className="antialiased bg-gray-50 text-gray-900 min-h-screen flex flex-col">
-        <Toaster position="top-right" richColors closeButton />
+        <Toaster 
+          position="top-right" 
+          richColors 
+          closeButton 
+          containerStyle={{
+            zIndex: 999999,
+          }}
+          toastOptions={{
+            style: {
+              zIndex: 999999,
+              padding: '12px 16px',
+              borderRadius: '12px',
+              border: '1px solid #e2e8f0',
+              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05)',
+            },
+            className: 'sonner-toast-custom',
+          }}
+        />
         {/* Proveedor de estado global de Autenticación */}
         <AuthProvider>
           {/* Cabecera de navegación gestionada en el cliente para evitar parpadeos */}

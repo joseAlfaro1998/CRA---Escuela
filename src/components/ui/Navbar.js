@@ -39,6 +39,7 @@ export default function Navbar() {
     { href: "/prestamos", label: "Préstamos" },
     { href: "/inventario", label: "Libros" },
     { href: "/dashboard/activos", label: "Equipos" },
+    { href: "/dashboard/insumos", label: "Insumos" },
     { href: "/socios", label: "Socios" },
     { href: "/caja", label: "Caja" },
     { href: "/agenda", label: "Agenda" },
