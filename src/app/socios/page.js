@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
-import { UserPlus, Users, Search, Pencil, GraduationCap, Building2, SlidersHorizontal, Check, AlertCircle } from "lucide-react";
+import { UserPlus, Users, Search, Pencil, GraduationCap, Building2, SlidersHorizontal, Check, AlertCircle, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -47,6 +47,12 @@ export default function SociosPage() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editModal, setEditModal] = useState({ isOpen: false, socio: null });
+  const [deleteModal, setDeleteModal] = useState({
+    isOpen: false,
+    socio: null,
+    resumen: null,
+  });
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [editBaseline, setEditBaseline] = useState(null);
   const [editFormData, setEditFormData] = useState({
     id: "",
@@ -56,6 +62,8 @@ export default function SociosPage() {
     curso: "",
   });
   const [isEditSaving, setIsEditSaving] = useState(false);
+  const [isDeleteChecking, setIsDeleteChecking] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   
   // Estado para el formulario adaptado al esquema SQL
@@ -221,6 +229,58 @@ export default function SociosPage() {
       });
     } finally {
       setIsEditSaving(false);
+    }
+  };
+
+  const openDeleteModal = async (socio) => {
+    setConfirmDeleteOpen(false);
+    setIsDeleteChecking(true);
+    setDeleteModal({
+      isOpen: true,
+      socio,
+      resumen: null,
+    });
+
+    try {
+      const resumen = await sociosService.obtenerResumenEliminacionSocio(socio.id);
+      setDeleteModal({
+        isOpen: true,
+        socio,
+        resumen,
+      });
+    } catch (error) {
+      toast.error("No se pudo revisar la baja", {
+        description: error.message || "Error al validar préstamos asociados.",
+      });
+      setDeleteModal({ isOpen: false, socio: null, resumen: null });
+    } finally {
+      setIsDeleteChecking(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteModal?.socio?.id || isDeleting || isDeleteChecking) return;
+
+    setIsDeleting(true);
+    const loadingToast = toast.loading("Procesando baja del socio...");
+    try {
+      const result = await sociosService.eliminarSocio(deleteModal.socio);
+      toast.success(
+        result?.mode === "soft_delete"
+          ? "Socio dado de baja correctamente. El historial se conserva."
+          : "Socio eliminado correctamente.",
+        { id: loadingToast }
+      );
+      setDeleteModal({ isOpen: false, socio: null, resumen: null });
+      await cargarSocios();
+    } catch (error) {
+      toast.error("No se pudo eliminar el socio.", {
+        id: loadingToast,
+        description: error.message || "Error al dar de baja el socio.",
+      });
+    } finally {
+      setIsDeleting(false);
+      setConfirmDeleteOpen(false);
     }
   };
 
@@ -416,6 +476,21 @@ export default function SociosPage() {
                   <Pencil size={18} />
                   Editar Socio
                 </Button>
+
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={() => openDeleteModal(socio)}
+                  className="w-full font-bold h-11 flex items-center justify-center gap-2 shadow-sm"
+                  disabled={isDeleteChecking || isDeleting}
+                >
+                  {isDeleteChecking && deleteModal?.socio?.id === socio.id ? (
+                    <Loader2 size={18} className="animate-spin" />
+                  ) : (
+                    <Trash2 size={18} />
+                  )}
+                  Eliminar Socio
+                </Button>
               </div>
             ))
           )}
@@ -462,7 +537,7 @@ export default function SociosPage() {
                     </td>
                     <td className="px-6 py-4 text-gray-700">{socio.curso || "-"}</td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center justify-center">
+                      <div className="flex items-center justify-center gap-1">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -471,6 +546,20 @@ export default function SociosPage() {
                           title="Editar"
                         >
                           <Pencil size={20} />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openDeleteModal(socio)}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 rounded-full h-10 w-10 p-0"
+                          title="Eliminar"
+                          disabled={isDeleteChecking || isDeleting}
+                        >
+                          {isDeleteChecking && deleteModal?.socio?.id === socio.id ? (
+                            <Loader2 size={18} className="animate-spin" />
+                          ) : (
+                            <Trash2 size={20} />
+                          )}
                         </Button>
                       </div>
                     </td>
@@ -695,6 +784,169 @@ export default function SociosPage() {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={deleteModal.isOpen}
+        onClose={() => {
+          if (isDeleting) return;
+          setConfirmDeleteOpen(false);
+          setDeleteModal({ isOpen: false, socio: null, resumen: null });
+        }}
+        title="Dar de Baja Socio"
+        showCloseButton={!isDeleting}
+      >
+        <div className="flex flex-col gap-5">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p className="font-bold">Esta acción da de baja al socio del registro operativo.</p>
+            <p className="mt-1">
+              Si no tiene historial, se elimina definitivamente. Si tiene historial previo, se da de baja sin romper préstamos antiguos.
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <p className="text-sm text-gray-500">Socio seleccionado</p>
+            <p className="text-lg font-bold text-gray-900">{deleteModal.socio?.nombre_completo || "—"}</p>
+            <p className="text-sm font-mono text-gray-600">{deleteModal.socio?.rut || "—"}</p>
+          </div>
+
+          {isDeleteChecking ? (
+            <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-700">
+              <Loader2 size={18} className="animate-spin" />
+              <span className="font-medium">Revisando préstamos e historial del socio...</span>
+            </div>
+          ) : deleteModal.resumen ? (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-xl border border-gray-200 bg-white p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Préstamos activos</p>
+                  <p className="mt-1 text-2xl font-black text-gray-900">{deleteModal.resumen.activeCount}</p>
+                </div>
+                <div className="rounded-xl border border-gray-200 bg-white p-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-gray-400">Préstamos registrados</p>
+                  <p className="mt-1 text-2xl font-black text-gray-900">{deleteModal.resumen.totalCount}</p>
+                </div>
+              </div>
+
+              {deleteModal.resumen.canDelete ? (
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+                  <Check size={18} className="mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-bold">
+                      {deleteModal.resumen.shouldSoftDelete ? "Se puede dar de baja conservando historial." : "Se puede eliminar definitivamente."}
+                    </p>
+                    <p className="text-sm">
+                      {deleteModal.resumen.shouldSoftDelete
+                        ? "El socio no tiene préstamos activos. Sus préstamos antiguos seguirán visibles en el historial."
+                        : "El socio no tiene préstamos ni historial asociado."}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-800">
+                  <AlertCircle size={18} className="mt-0.5 shrink-0" />
+                  <div>
+                    <p className="font-bold">No se puede eliminar por seguridad.</p>
+                    <p className="text-sm">
+                      Este socio tiene préstamos activos o atrasados. Primero deben devolverse o cerrarse.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          <div className="flex gap-4 mt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setConfirmDeleteOpen(false);
+                setDeleteModal({ isOpen: false, socio: null, resumen: null });
+              }}
+              className="flex-1"
+              disabled={isDeleting}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="flex-1"
+              disabled={isDeleting || isDeleteChecking || !deleteModal.resumen?.canDelete}
+            >
+              {deleteModal.resumen?.shouldSoftDelete ? "Dar de Baja" : "Eliminar Socio"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={confirmDeleteOpen}
+        onClose={() => {
+          if (isDeleting) return;
+          setConfirmDeleteOpen(false);
+        }}
+        title={deleteModal.resumen?.shouldSoftDelete ? "Confirmar Baja" : "Confirmar Eliminación"}
+        showCloseButton={!isDeleting}
+      >
+        <div className="flex flex-col gap-5">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+            <p className="font-bold">
+              {deleteModal.resumen?.shouldSoftDelete
+                ? "Esta baja ocultará al socio de los listados activos."
+                : "Esta eliminación borrará definitivamente al socio del sistema."}
+            </p>
+            <p className="mt-1">
+              {deleteModal.resumen?.shouldSoftDelete
+                ? "El historial anterior se conservará, pero el socio ya no podrá usarse en nuevos préstamos."
+                : "Esta acción no se puede deshacer una vez confirmada."}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4">
+            <p className="text-sm text-gray-500">Confirma la acción para</p>
+            <p className="text-lg font-bold text-gray-900">{deleteModal.socio?.nombre_completo || "—"}</p>
+            <p className="text-sm font-mono text-gray-600">{deleteModal.socio?.rut || "—"}</p>
+          </div>
+
+          <p className="text-sm text-gray-700">
+            ¿Estás seguro de que deseas{" "}
+            <span className="font-bold">
+              {deleteModal.resumen?.shouldSoftDelete ? "dar de baja" : "eliminar"}
+            </span>{" "}
+            a este socio?
+          </p>
+
+          <div className="flex gap-4">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setConfirmDeleteOpen(false)}
+              className="flex-1"
+              disabled={isDeleting}
+            >
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={handleDeleteConfirm}
+              className="flex-1"
+              disabled={isDeleting}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 size={18} className="animate-spin mr-2" />
+                  Procesando...
+                </>
+              ) : (
+                deleteModal.resumen?.shouldSoftDelete ? "Sí, Dar de Baja" : "Sí, Eliminar"
+              )}
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

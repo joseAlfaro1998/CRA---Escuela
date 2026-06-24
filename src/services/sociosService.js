@@ -5,6 +5,18 @@ import { createClient } from "@/utils/supabase/client";
 
 const clientSupabase = createClient();
 
+function filtrarSociosActivos(socios = []) {
+  return (socios || []).filter((socio) => {
+    if (Object.prototype.hasOwnProperty.call(socio, "estado")) {
+      return String(socio.estado ?? "").trim().toLowerCase() !== "inactivo";
+    }
+    if (Object.prototype.hasOwnProperty.call(socio, "activo")) {
+      return Boolean(socio.activo);
+    }
+    return true;
+  });
+}
+
 async function safeLogBitacora(payload) {
   try {
     // Guardamos un registro en bitácora para poder revisar cambios (quién, qué y cuándo).
@@ -69,7 +81,7 @@ export const sociosService = {
       console.error("Error obteniendo socios:", error);
       throw new Error(error.message);
     }
-    return data;
+    return filtrarSociosActivos(data);
   },
 
   /**
@@ -159,6 +171,123 @@ export const sociosService = {
     });
 
     return true;
+  },
+
+  async obtenerResumenEliminacionSocio(socioId) {
+    if (!socioId) {
+      throw new Error("Falta el ID del socio.");
+    }
+
+    const { count: activeCount, error: activeError } = await clientSupabase
+      .from("prestamos")
+      .select("id", { count: "exact", head: true })
+      .eq("socio_id", socioId)
+      .in("estado", ["Activo", "Atrasado", "prestado"]);
+
+    if (activeError) {
+      throw new Error(activeError.message);
+    }
+
+    const { count: totalCount, error: totalError } = await clientSupabase
+      .from("prestamos")
+      .select("id", { count: "exact", head: true })
+      .eq("socio_id", socioId);
+
+    if (totalError) {
+      throw new Error(totalError.message);
+    }
+
+    return {
+      activeCount: activeCount || 0,
+      totalCount: totalCount || 0,
+      canDelete: (activeCount || 0) === 0,
+      shouldSoftDelete: (totalCount || 0) > 0,
+    };
+  },
+
+  async eliminarSocio(socio) {
+    const socioId = socio?.id;
+    if (!socioId) {
+      throw new Error("Falta el ID del socio.");
+    }
+
+    const resumen = await this.obtenerResumenEliminacionSocio(socioId);
+
+    if (resumen.activeCount > 0) {
+      throw new Error("Este socio tiene préstamos activos o atrasados. Devuelve o cierra esos movimientos antes de eliminarlo.");
+    }
+
+    if (resumen.totalCount > 0) {
+      const bajaPayloads = [
+        { estado: "inactivo" },
+        { activo: false },
+      ];
+
+      let bajaAplicada = false;
+      let lastError = null;
+
+      for (const payload of bajaPayloads) {
+        const { error: updateError } = await clientSupabase
+          .from("socios")
+          .update(payload)
+          .eq("id", socioId);
+
+        if (!updateError) {
+          bajaAplicada = true;
+          break;
+        }
+
+        lastError = updateError;
+      }
+
+      if (!bajaAplicada) {
+        throw new Error(
+          lastError?.message ||
+            "No se pudo dar de baja al socio conservando su historial."
+        );
+      }
+
+      await safeLogBitacora({
+        accion: "dar_baja_socio",
+        entidad: "socios",
+        entidad_id: socioId,
+        detalle: {
+          rut: socio?.rut ?? null,
+          nombre_completo: socio?.nombre_completo ?? null,
+          conserva_historial: true,
+        },
+      });
+
+      return { mode: "soft_delete" };
+    }
+
+    const { error } = await clientSupabase.from("socios").delete().eq("id", socioId);
+
+    if (error) {
+      const msg = String(error.message ?? "");
+      const hasRelationError =
+        msg.includes("foreign key") ||
+        msg.includes("constraint") ||
+        msg.includes("violates");
+
+      if (hasRelationError) {
+        throw new Error("No se puede eliminar este socio porque todavía tiene registros relacionados en el sistema.");
+      }
+
+      throw new Error(msg || "No se pudo eliminar el socio.");
+    }
+
+    await safeLogBitacora({
+      accion: "eliminar_socio",
+      entidad: "socios",
+      entidad_id: socioId,
+      detalle: {
+        rut: socio?.rut ?? null,
+        nombre_completo: socio?.nombre_completo ?? null,
+      },
+    });
+
+    return { mode: "hard_delete" };
   },
 
   /**
