@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { registrarTransaccionAction } from "./actions";
-import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2, FileSpreadsheet, FileDown, Search, ChevronDown, X } from "lucide-react";
+import { Banknote, Printer, Copy, FileText, CheckCircle2, Loader2, FileSpreadsheet, FileDown, Search, ChevronDown, X, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { createClient } from "@/utils/supabase/client";
 import { parseCajaDetalle } from "@/utils/caja";
@@ -514,6 +514,14 @@ export default function CajaClientWrapper({ resumenDiario }) {
     }
   }, [formData.insumo_id, formData.cantidad, formData.concepto, insumosVenta]);
 
+  // Validación de stock insuficiente
+  const stockInsuficiente = useMemo(() => {
+    if (formData.concepto !== "Venta Insumo" || !formData.insumo_id) return false;
+    const insumo = insumosVenta.find(i => String(i.id) === String(formData.insumo_id));
+    if (!insumo) return false;
+    return parseInt(formData.cantidad, 10) > insumo.stock_disponible;
+  }, [formData.insumo_id, formData.cantidad, formData.concepto, insumosVenta]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!String(formData.nombre || "").trim()) {
@@ -522,6 +530,13 @@ export default function CajaClientWrapper({ resumenDiario }) {
     }
     if (!formData.monto || formData.monto <= 0) {
       toast.error("Ingrese un monto válido");
+      return;
+    }
+
+    if (stockInsuficiente) {
+      toast.error("Stock insuficiente", {
+        description: "No puedes vender más unidades de las disponibles en el inventario."
+      });
       return;
     }
 
@@ -785,7 +800,9 @@ export default function CajaClientWrapper({ resumenDiario }) {
                   value={formData.cantidad}
                   onChange={handleChange}
                   inputMode="numeric"
-                  className="w-full text-slate-900 bg-white border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
+                  className={`w-full text-slate-900 bg-white border rounded-lg p-3 outline-none transition-all ${
+                    stockInsuficiente ? "border-red-500 ring-2 ring-red-200" : "border-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  }`}
                   required
                   min="1"
                   disabled={loading}
@@ -793,9 +810,19 @@ export default function CajaClientWrapper({ resumenDiario }) {
               </div>
             </div>
 
+            {stockInsuficiente && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2 animate-pulse">
+                <AlertTriangle className="text-red-600 shrink-0" size={18} />
+                <p className="text-xs text-red-700 font-medium">
+                  Atención: No hay suficiente stock para realizar esta venta. 
+                  (Disponible: {insumosVenta.find(i => String(i.id) === String(formData.insumo_id))?.stock_disponible || 0} unidades)
+                </p>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading || !user}
+              disabled={loading || !user || stockInsuficiente}
               className="w-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-medium py-3 px-4 rounded-lg transition-colors flex justify-center items-center gap-2 mt-6 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {loading ? (

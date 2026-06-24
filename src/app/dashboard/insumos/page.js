@@ -109,6 +109,13 @@ export default function InsumosPage() {
       return;
     }
 
+    if (!formData.es_prestable && (!formData.precio_venta || parseFloat(formData.precio_venta) <= 0)) {
+      toast.error("Precio obligatorio", {
+        description: "Los insumos consumibles deben tener un precio de venta válido.",
+      });
+      return;
+    }
+
     createSubmitLockRef.current = true;
     const loadingToast = toast.loading("Registrando insumo...");
     setIsSaving(true);
@@ -167,6 +174,13 @@ export default function InsumosPage() {
         return;
     }
 
+    if (!editFormData.es_prestable && (!editFormData.precio_venta || parseFloat(editFormData.precio_venta) <= 0)) {
+      toast.error("Precio obligatorio", {
+        description: "Los insumos consumibles deben tener un precio de venta válido.",
+      });
+      return;
+    }
+
     editSubmitLockRef.current = true;
     const loadingToast = toast.loading("Guardando cambios...");
     setIsEditSaving(true);
@@ -211,9 +225,13 @@ export default function InsumosPage() {
   const isEditSaveDisabled =
     isEditSaving ||
     !hasEditChanges ||
-    !normalizeText(editFormData.nombre);
+    !normalizeText(editFormData.nombre) ||
+    (!editFormData.es_prestable && (!editFormData.precio_venta || parseFloat(editFormData.precio_venta) <= 0));
 
-  const isCreateSaveDisabled = !normalizeText(formData.nombre) || formData.stock_total < 1;
+  const isCreateSaveDisabled = 
+    !normalizeText(formData.nombre) || 
+    formData.stock_total < 1 ||
+    (!formData.es_prestable && (!formData.precio_venta || parseFloat(formData.precio_venta) <= 0));
 
   return (
     <div className="flex flex-col gap-6 max-w-[1400px] mx-auto p-4 md:p-0">
@@ -469,7 +487,7 @@ export default function InsumosPage() {
             {formData.es_prestable === false && (
               <div className="flex flex-col gap-2">
                   <label htmlFor="precio_venta" className="font-bold text-slate-700 text-lg">
-                  Precio de Venta ($)
+                  Precio de Venta ($) <span className="text-red-500">*</span>
                   </label>
                   <Input 
                   id="precio_venta"
@@ -478,7 +496,8 @@ export default function InsumosPage() {
                   step="0.01"
                   value={formData.precio_venta}
                   onChange={(e) => setFormData({ ...formData, precio_venta: e.target.value })}
-                  placeholder="Opcional"
+                  placeholder="Ej: 500"
+                  required
                   />
               </div>
             )}
@@ -599,7 +618,7 @@ export default function InsumosPage() {
           {editFormData.es_prestable === false && (
             <div className="flex flex-col gap-2">
               <label htmlFor="edit_precio_venta" className="font-bold text-slate-700 text-lg">
-              Precio de Venta ($)
+              Precio de Venta ($) <span className="text-red-500">*</span>
               </label>
               <Input 
               id="edit_precio_venta"
@@ -608,7 +627,8 @@ export default function InsumosPage() {
               step="0.01"
               value={editFormData.precio_venta}
               onChange={(e) => setEditFormData({ ...editFormData, precio_venta: e.target.value })}
-              placeholder="Opcional"
+              placeholder="Ej: 500"
+              required
               />
             </div>
           )}
