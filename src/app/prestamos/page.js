@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen, SlidersHorizontal, Check, Loader2, AlertCircle, Wrench } from "lucide-react";
+import { Search, CalendarDays, Handshake, CheckCircle, Eye, Clock, FileText, Monitor, BookOpen, SlidersHorizontal, Check, Loader2, AlertCircle, Wrench, Package } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -13,6 +13,7 @@ import { createClient } from "@/utils/supabase/client";
 import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { activosService } from "@/services/activosService";
+import { insumosService } from "@/services/insumosService";
 import { sociosService } from "@/services/sociosService";
 import { normalizeString } from "@/utils/helpers";
 import { CURSOS_MARTA_BRUNET, MATERIAS_CRA, CATEGORIAS_ACTIVOS } from "@/utils/constants";
@@ -27,16 +28,19 @@ export default function PrestamosPage() {
   const supabase = createClient();
   const [prestamos, setPrestamos] = useState([]);
   const [historial, setHistorial] = useState([]);
+  const [historialCargado, setHistorialCargado] = useState(false);
   const [libros, setLibros] = useState([]);
   const [activos, setActivos] = useState([]);
+  const [insumos, setInsumos] = useState([]);
   const [socios, setSocios] = useState([]);
   
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isHistorialLoading, setIsHistorialLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [mostrarHistorial, setMostrarHistorial] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [filtroTipoRecurso, setFiltroTipoRecurso] = useState("Todos"); // "Todos", "Libros", "Equipos"
+  const [filtroTipoRecurso, setFiltroTipoRecurso] = useState("Todos"); // "Todos", "Libros", "Equipos", "Insumos"
   const [filtroTipoSocio, setFiltroTipoSocio] = useState("Todos"); // "Todos", "Profesor", "Estudiante"
   const [filtroCursoSocio, setFiltroCursoSocio] = useState("Todos");
   const [isSocioFilterOpen, setIsSocioFilterOpen] = useState(false);
@@ -57,6 +61,7 @@ export default function PrestamosPage() {
     prestamoId: null,
     libroId: null,
     activoId: null,
+    insumoId: null,
     tipoItem: 'Libro',
     esEquipo: false,
     observaciones: "",
@@ -79,9 +84,10 @@ export default function PrestamosPage() {
   sugerenciaDevolucion.setDate(sugerenciaDevolucion.getDate() + 7);
 
   const [formData, setFormData] = useState({ 
-    tipo_recurso: "Libro", // 'Libro' o 'Equipo'
+    tipo_recurso: "Libro", // 'Libro', 'Equipo' o 'Insumo'
     libro_id: "", 
     activo_id: "",
+    insumo_id: "",
     socio_id: "", 
     fecha_devolucion_estimada: sugerenciaDevolucion.toISOString().split('T')[0],
     cantidad: 1,
@@ -93,6 +99,14 @@ export default function PrestamosPage() {
       cargarDatos();
     }
   }, [authLoading, user]);
+
+  useEffect(() => {
+    if (!mostrarHistorial || authLoading || !user || historialCargado || isHistorialLoading) {
+      return;
+    }
+
+    cargarHistorial();
+  }, [mostrarHistorial, authLoading, user, historialCargado, isHistorialLoading]);
 
   // Si el modal se cierra, también cerramos los menús de filtros.
   useEffect(() => {
@@ -202,7 +216,7 @@ export default function PrestamosPage() {
 
         return matchesSearch && matchesMateria;
       }).slice(0, 50); // Limitar a 50 para performance
-    } else {
+    } else if (formData.tipo_recurso === "Equipo") {
       return (activos || []).filter(a => {
         const matchesSearch = normalizeString(a.nombre).includes(term) || 
                              normalizeString(a.numero_serie || "").includes(term);
@@ -212,8 +226,14 @@ export default function PrestamosPage() {
 
         return a.estado === 'Disponible' && matchesSearch && matchesTipo;
       });
+    } else {
+      return (insumos || []).filter(i => {
+        const matchesSearch = normalizeString(i.nombre).includes(term) || 
+                             normalizeString(i.descripcion || "").includes(term);
+        return i.es_prestable && i.stock_disponible > 0 && matchesSearch;
+      });
     }
-  }, [libros, activos, formData.tipo_recurso, comboboxSearch, filtroMateriaRecurso, filtroTipoEquipo]);
+  }, [libros, activos, insumos, formData.tipo_recurso, comboboxSearch, filtroMateriaRecurso, filtroTipoEquipo]);
 
   // Si el usuario cambia el filtro de materia y el libro seleccionado ya no calza, limpiamos la selección.
   useEffect(() => {
@@ -256,27 +276,48 @@ export default function PrestamosPage() {
     if (formData.tipo_recurso === "Libro") {
       const libro = libros.find(l => l.id === formData.libro_id);
       return libro ? libro.titulo : "-- Seleccionar libro --";
-    } else {
+    } else if (formData.tipo_recurso === "Equipo") {
       const activo = activos.find(a => a.id === formData.activo_id);
       return activo ? activo.nombre : "-- Seleccionar equipo --";
+    } else {
+      const insumo = insumos.find(i => i.id === formData.insumo_id);
+      return insumo ? insumo.nombre : "-- Seleccionar insumo --";
     }
-  }, [formData.libro_id, formData.activo_id, formData.tipo_recurso, libros, activos]);
+  }, [formData.libro_id, formData.activo_id, formData.insumo_id, formData.tipo_recurso, libros, activos, insumos]);
 
-  const cargarDatos = async () => {
+  const cargarHistorial = async () => {
+    setIsHistorialLoading(true);
+    try {
+      const historialData = await prestamosService.obtenerHistorialDetallado();
+      setHistorial(historialData || []);
+      setHistorialCargado(true);
+    } catch (error) {
+      console.error("Error al cargar historial:", error);
+    } finally {
+      setIsHistorialLoading(false);
+    }
+  };
+
+  const cargarDatos = async ({ includeHistorial = historialCargado } = {}) => {
     setIsLoading(true);
     try {
-      const [prestamosData, librosData, activosData, sociosData, historialData] = await Promise.all([
+      const [prestamosData, librosData, activosData, insumosData, sociosData, historialData] = await Promise.all([
         prestamosService.obtenerPrestamosActivos(),
         librosService.obtenerLibros(),
         activosService.obtenerActivos(),
+        insumosService.obtenerInsumos(),
         sociosService.obtenerSocios(),
-        prestamosService.obtenerHistorialDetallado()
+        includeHistorial ? prestamosService.obtenerHistorialDetallado() : Promise.resolve(null)
       ]);
       setPrestamos(prestamosData || []);
-      setHistorial(historialData || []);
       setLibros(librosData || []);
       setActivos(activosData || []);
+      setInsumos(insumosData || []);
       setSocios(sociosData || []);
+      if (includeHistorial) {
+        setHistorial(historialData || []);
+        setHistorialCargado(true);
+      }
     } catch (error) {
       console.error("Error al cargar datos:", error);
     } finally {
@@ -298,20 +339,31 @@ export default function PrestamosPage() {
           fecha_devolucion_estimada: formData.fecha_devolucion_estimada,
           cantidad: formData.cantidad
         });
+      } else if (formData.tipo_recurso === "Equipo") {
+        await prestamosService.registrarPrestamo({
+          activo_id: formData.activo_id,
+          socio_id: formData.socio_id,
+          fecha_devolucion_estimada: formData.fecha_devolucion_estimada,
+          cantidad: 1,
+          observaciones: formData.observaciones
+        });
       } else {
-        await prestamosService.prestarActivo(
-          formData.activo_id,
-          formData.socio_id,
-          formData.fecha_devolucion_estimada,
-          formData.observaciones
-        );
+        await prestamosService.registrarPrestamo({
+          insumo_id: formData.insumo_id,
+          socio_id: formData.socio_id,
+          fecha_devolucion_estimada: formData.fecha_devolucion_estimada,
+          cantidad: formData.cantidad,
+          observaciones: formData.observaciones
+        });
       }
       
       toast.success("¡Préstamo registrado con éxito!", {
         id: loadingToast,
         description: formData.tipo_recurso === "Libro" 
           ? "El libro ha sido asignado al socio correctamente."
-          : "El equipo ha sido prestado exitosamente.",
+          : formData.tipo_recurso === "Equipo"
+            ? "El equipo ha sido prestado exitosamente."
+            : "El insumo ha sido prestado exitosamente.",
       });
       
       // Limpiar formulario y cerrar modal
@@ -320,6 +372,7 @@ export default function PrestamosPage() {
         tipo_recurso: "Libro",
         libro_id: "", 
         activo_id: "",
+        insumo_id: "",
         socio_id: "", 
         fecha_devolucion_estimada: sugerenciaDevolucion.toISOString().split('T')[0],
         cantidad: 1,
@@ -340,15 +393,20 @@ export default function PrestamosPage() {
   };
 
   const handleDevolucionClick = (prestamo) => {
+    let tipoItem = 'Libro';
+    if (prestamo.activo_id) tipoItem = 'Equipo';
+    if (prestamo.insumo_id) tipoItem = 'Insumo';
+
     setDevolucionModal({
       isOpen: true,
       prestamoId: prestamo.id,
       libroId: prestamo.libro_id,
       activoId: prestamo.activo_id,
-      tipoItem: prestamo.activo_id ? 'Equipo' : 'Libro',
+      insumoId: prestamo.insumo_id,
+      tipoItem: tipoItem,
       esEquipo: !!prestamo.activo_id,
       observaciones: "",
-      libroTitulo: prestamo.libros?.titulo || prestamo.activos?.nombre || "Recurso",
+      libroTitulo: prestamo.libros?.titulo || prestamo.activos?.nombre || prestamo.insumos?.nombre || "Recurso",
       socioNombre: prestamo.socios?.nombre_completo || "Socio",
       cantidad: prestamo.cantidad || 1,
       unidadesDanas: 0 // Inicializado en 0 por defecto
@@ -377,7 +435,10 @@ export default function PrestamosPage() {
         p_prestamo_id: devolucionModal.prestamoId,
         p_perfil_id: user?.id,
         p_observaciones: observacionesFinales,
-        p_cantidad_a_taller: Number(devolucionModal.unidadesDanas)
+        p_cantidad_a_taller: Number(devolucionModal.unidadesDanas),
+        p_libro_id: devolucionModal.libroId || null,
+        p_activo_id: devolucionModal.activoId || null,
+        p_insumo_id: devolucionModal.insumoId || null
       });
 
       if (error) throw error;
@@ -394,6 +455,7 @@ export default function PrestamosPage() {
         prestamoId: null, 
         libroId: null, 
         activoId: null, 
+        insumoId: null,
         tipoItem: 'Libro',
         esEquipo: false, 
         observaciones: "", 
@@ -433,10 +495,19 @@ export default function PrestamosPage() {
     });
   };
 
-  // Encontrar el libro seleccionado para validar si tiene stock
-  const libroSeleccionado = libros.find(l => l.id === formData.libro_id);
-  const sinStock = libroSeleccionado && libroSeleccionado.stock_disponible <= 0;
-  const stockInsuficiente = libroSeleccionado && formData.cantidad > libroSeleccionado.stock_disponible;
+  // Encontrar el recurso seleccionado para validar si tiene stock
+  const itemSeleccionado = useMemo(() => {
+    if (formData.tipo_recurso === "Libro" && formData.libro_id) {
+      return libros.find(l => l.id === formData.libro_id);
+    }
+    if (formData.tipo_recurso === "Insumo" && formData.insumo_id) {
+      return insumos.find(i => i.id === formData.insumo_id);
+    }
+    return null;
+  }, [formData.tipo_recurso, formData.libro_id, formData.insumo_id, libros, insumos]);
+
+  const sinStock = itemSeleccionado && itemSeleccionado.stock_disponible <= 0;
+  const stockInsuficiente = itemSeleccionado && formData.cantidad > itemSeleccionado.stock_disponible;
 
   // Filtrar préstamos y historial según el buscador
   const term = normalizeString(searchTerm);
@@ -448,24 +519,30 @@ export default function PrestamosPage() {
     // Filtro por tipo de recurso (Híbrido para vigentes)
     if (filtroTipoRecurso === "Libros" && !p.libro_id) return false;
     if (filtroTipoRecurso === "Equipos" && !p.activo_id) return false;
+    if (filtroTipoRecurso === "Insumos" && !p.insumo_id) return false;
     
     if (!term) return true;
     const libroMatches = normalizeString(p.libros?.titulo || "").includes(term);
     const activoMatches = normalizeString(p.activos?.nombre || "").includes(term);
+    const insumoMatches = normalizeString(p.insumos?.nombre || "").includes(term);
     const socioMatches = normalizeString(p.socios?.nombre_completo || "").includes(term);
-    return libroMatches || activoMatches || socioMatches;
+    return libroMatches || activoMatches || insumoMatches || socioMatches;
   });
 
   const historialFiltrado = historial.filter(h => {
     // Filtro por tipo de recurso usando la nueva columna tipo_item
     if (filtroTipoRecurso === "Libros" && h.tipo_item !== 'Libro') return false;
     if (filtroTipoRecurso === "Equipos" && h.tipo_item !== 'Equipo') return false;
+    if (filtroTipoRecurso === "Insumos" && h.tipo_item !== 'Insumo') return false;
 
     if (!term) return true;
     const itemMatches = normalizeString(h.item_nombre || "").includes(term);
     const socioMatches = normalizeString(h.socio || "").includes(term);
     return itemMatches || socioMatches;
   });
+
+  const historialMostrandoSkeleton =
+    isHistorialLoading || (mostrarHistorial && !historialCargado);
 
   return (
     <div className="flex flex-col gap-6">
@@ -517,7 +594,7 @@ export default function PrestamosPage() {
           <div className="flex flex-col sm:flex-row items-center justify-end gap-4 w-full lg:w-auto ml-auto">
             {/* Filtro por Tipo de Recurso */}
             <div className="flex bg-white border border-gray-300 p-1 rounded-lg shadow-sm w-full sm:w-auto">
-              {["Todos", "Libros", "Equipos"].map((tipo) => (
+              {["Todos", "Libros", "Equipos", "Insumos"].map((tipo) => (
                 <button
                   key={tipo}
                   onClick={() => setFiltroTipoRecurso(tipo)}
@@ -581,12 +658,12 @@ export default function PrestamosPage() {
                       <div key={prestamo.id} className={`p-4 flex flex-col gap-3 ${estaAtrasado ? 'bg-red-50/30' : ''}`}>
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${prestamo.activo_id ? 'bg-amber-100/40 text-amber-600' : 'bg-blue-100/40 text-blue-600'}`}>
-                              {prestamo.activo_id ? <Monitor size={16} /> : <BookOpen size={16} />}
+                            <div className={`p-2 rounded-lg ${prestamo.activo_id ? 'bg-amber-100/40 text-amber-600' : prestamo.insumo_id ? 'bg-orange-100/40 text-orange-600' : 'bg-blue-100/40 text-blue-600'}`}>
+                              {prestamo.activo_id ? <Monitor size={16} /> : prestamo.insumo_id ? <Package size={16} /> : <BookOpen size={16} />}
                             </div>
                             <div className="flex flex-col">
                               <span className="font-bold text-gray-900 leading-tight">
-                                {prestamo.libros?.titulo || prestamo.activos?.nombre || 'Recurso Desconocido'}
+                                {prestamo.libros?.titulo || prestamo.activos?.nombre || prestamo.insumos?.nombre || 'Recurso Desconocido'}
                                 {prestamo.cantidad > 1 && (
                                   <span className="ml-1 bg-blue-100 text-blue-800 text-[10px] px-1.5 py-0.5 rounded-full">x{prestamo.cantidad}</span>
                                 )}
@@ -666,12 +743,12 @@ export default function PrestamosPage() {
                       >
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${prestamo.activo_id ? 'bg-amber-100/40 text-amber-600' : 'bg-blue-100/40 text-blue-600'}`}>
-                              {prestamo.activo_id ? <Monitor size={18} /> : <BookOpen size={18} />}
+                            <div className={`p-2 rounded-lg ${prestamo.activo_id ? 'bg-amber-100/40 text-amber-600' : prestamo.insumo_id ? 'bg-orange-100/40 text-orange-600' : 'bg-blue-100/40 text-blue-600'}`}>
+                              {prestamo.activo_id ? <Monitor size={18} /> : prestamo.insumo_id ? <Package size={18} /> : <BookOpen size={18} />}
                             </div>
                             <div className="flex flex-col">
                               <span className="font-bold text-gray-900 leading-tight">
-                                {prestamo.libros?.titulo || prestamo.activos?.nombre || 'Recurso Desconocido'}
+                                {prestamo.libros?.titulo || prestamo.activos?.nombre || prestamo.insumos?.nombre || 'Recurso Desconocido'}
                                 {prestamo.cantidad > 1 && (
                                   <span className="ml-2 bg-blue-100 text-blue-800 text-xs font-bold px-2 py-0.5 rounded-full">
                                     x{prestamo.cantidad}
@@ -714,7 +791,7 @@ export default function PrestamosPage() {
             <>
               {/* Vista Mobile (Cards) - Historial */}
               <div className="md:hidden flex flex-col divide-y divide-gray-100">
-                {isLoading ? (
+                {historialMostrandoSkeleton ? (
                   <div className="p-4"><TableSkeleton rows={3} /></div>
                 ) : historialFiltrado.length === 0 ? (
                   <div className="p-8 text-center text-gray-500">No hay registros en el historial.</div>
@@ -726,8 +803,8 @@ export default function PrestamosPage() {
                       <div key={h.id || index} className="p-4 flex flex-col gap-3">
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${h.tipo_item === 'Equipo' ? 'bg-amber-100/40 text-amber-600' : 'bg-blue-100/40 text-blue-600'}`}>
-                              {h.tipo_item === 'Equipo' ? <Monitor size={16} /> : <BookOpen size={16} />}
+                            <div className={`p-2 rounded-lg ${h.tipo_item === 'Equipo' ? 'bg-amber-100/40 text-amber-600' : h.tipo_item === 'Insumo' ? 'bg-orange-100/40 text-orange-600' : 'bg-blue-100/40 text-blue-600'}`}>
+                              {h.tipo_item === 'Equipo' ? <Monitor size={16} /> : h.tipo_item === 'Insumo' ? <Package size={16} /> : <BookOpen size={16} />}
                             </div>
                             <div className="flex flex-col">
                               <span className="font-bold text-gray-900 leading-tight">
@@ -776,7 +853,7 @@ export default function PrestamosPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {isLoading ? (
+                {historialMostrandoSkeleton ? (
                   <tr>
                     <td colSpan="6" className="p-0">
                       <TableSkeleton rows={5} />
@@ -800,8 +877,8 @@ export default function PrestamosPage() {
                       >
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className={`p-2 rounded-lg ${h.tipo_item === 'Equipo' ? 'bg-amber-100/40 text-amber-600' : 'bg-blue-100/40 text-blue-600'}`}>
-                              {h.tipo_item === 'Equipo' ? <Monitor size={18} /> : <BookOpen size={18} />}
+                            <div className={`p-2 rounded-lg ${h.tipo_item === 'Equipo' ? 'bg-amber-100/40 text-amber-600' : h.tipo_item === 'Insumo' ? 'bg-orange-100/40 text-orange-600' : 'bg-blue-100/40 text-blue-600'}`}>
+                              {h.tipo_item === 'Equipo' ? <Monitor size={18} /> : h.tipo_item === 'Insumo' ? <Package size={18} /> : <BookOpen size={18} />}
                             </div>
                             <div className="flex flex-col">
                               <span className="font-bold text-gray-900 leading-tight">
@@ -813,7 +890,7 @@ export default function PrestamosPage() {
                                 )}
                               </span>
                               <span className="text-xs text-gray-500 font-mono">
-                                {h.tipo_item === 'Equipo' ? 'Serie: ' : 'ISBN: '}{h.identificador}
+                                {h.tipo_item === 'Equipo' ? 'Serie: ' : h.tipo_item === 'Insumo' ? 'ID: ' : 'ISBN: '}{h.identificador}
                               </span>
                             </div>
                           </div>
@@ -887,6 +964,17 @@ export default function PrestamosPage() {
             onClick={() => setFormData({ ...formData, tipo_recurso: "Equipo" })}
           >
             💻 Equipo
+          </button>
+          <button
+            type="button"
+            className={`flex-1 py-2 text-sm font-bold rounded-lg transition-all ${
+              formData.tipo_recurso === "Insumo" 
+                ? "bg-white text-blue-700 shadow-sm" 
+                : "text-gray-500 hover:text-gray-700"
+            }`}
+            onClick={() => setFormData({ ...formData, tipo_recurso: "Insumo" })}
+          >
+            📦 Insumo
           </button>
         </div>
 
@@ -1058,7 +1146,7 @@ export default function PrestamosPage() {
               )}
             </div>
 
-        {formData.tipo_recurso === "Libro" ? (
+        {formData.tipo_recurso === "Libro" && (
           <>
             <div className="flex flex-col gap-2 relative">
               <label htmlFor="libro_id" className="font-bold text-gray-700 text-lg">
@@ -1211,7 +1299,9 @@ export default function PrestamosPage() {
               )}
             </div>
           </>
-        ) : (
+        )}
+
+        {formData.tipo_recurso === "Equipo" && (
           <>
             <div className="flex flex-col gap-2 relative">
               <label htmlFor="activo_id" className="font-bold text-gray-700 text-lg">
@@ -1325,14 +1415,123 @@ export default function PrestamosPage() {
             </div>
             
             <div className="flex flex-col gap-2">
-              <label htmlFor="observaciones" className="font-bold text-gray-700 text-lg">
+              <label htmlFor="observaciones_equipo" className="font-bold text-gray-700 text-lg">
                 Observaciones iniciales
               </label>
               <Input 
-                id="observaciones"
+                id="observaciones_equipo"
                 value={formData.observaciones}
                 onChange={(e) => setFormData({ ...formData, observaciones: e.target.value })}
                 placeholder="Ej. Se entrega con cable HDMI y control"
+              />
+            </div>
+          </>
+        )}
+
+        {formData.tipo_recurso === "Insumo" && (
+          <>
+            <div className="flex flex-col gap-2 relative">
+              <label htmlFor="insumo_id" className="font-bold text-gray-700 text-lg">
+                Seleccionar Insumo
+              </label>
+
+              {/* Combobox Predictivo para Insumos */}
+              <div className="relative">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsComboboxOpen(!isComboboxOpen)}
+                    className="flex-1 h-12 flex items-center justify-between px-4 bg-white border border-gray-300 rounded-lg text-left transition-all focus:ring-2 focus:ring-blue-500 outline-none"
+                  >
+                    <span className={`truncate ${!formData.insumo_id ? 'text-gray-400' : 'text-gray-900 font-medium'}`}>
+                      {itemSeleccionadoLabel}
+                    </span>
+                    <Search size={16} className="text-gray-400" />
+                   </button>
+                </div>
+
+                {isComboboxOpen && (
+                  <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-xl z-[60] animate-in fade-in zoom-in-95 duration-200">
+                    <div className="p-3 border-b border-gray-100">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                        <input
+                          autoFocus
+                          type="text"
+                          placeholder="Escribe nombre o descripción del insumo..."
+                          className="w-full pl-9 pr-4 py-2 bg-gray-50 border-none rounded-md text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                          value={comboboxSearch}
+                          onChange={(e) => setComboboxSearch(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="max-h-60 overflow-y-auto p-1">
+                      {itemsFiltradosCombobox.length === 0 ? (
+                        <div className="p-4 text-center text-sm text-gray-500 italic">No hay insumos disponibles.</div>
+                      ) : (
+                        itemsFiltradosCombobox.map((insumo) => {
+                          const isSelected = formData.insumo_id === insumo.id;
+                          return (
+                            <button
+                              key={insumo.id}
+                              type="button"
+                              onClick={() => {
+                                setFormData({ ...formData, insumo_id: insumo.id, cantidad: 1 });
+                                setIsComboboxOpen(false);
+                                setComboboxSearch("");
+                              }}
+                              className={`w-full flex flex-col p-3 text-left rounded-lg transition-colors mb-0.5 ${
+                                isSelected ? 'bg-blue-50 text-blue-800' : 'hover:bg-gray-50'
+                              }`}
+                            >
+                              <span className="font-bold text-sm leading-tight">{insumo.nombre}</span>
+                              <div className="flex items-center justify-between mt-1">
+                                <span className="text-[10px] text-gray-500 font-mono mt-1 truncate max-w-[200px]">{insumo.descripcion || 'N/A'}</span>
+                                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full bg-green-100 text-green-700`}>
+                                  Disp: {insumo.stock_disponible}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            
+            <div className="flex flex-col gap-2">
+              <label htmlFor="cantidad_insumo" className="font-bold text-gray-700 text-lg">
+                Cantidad a Prestar
+              </label>
+              <Input 
+                id="cantidad_insumo"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                value={formData.cantidad}
+                onChange={(e) => setFormData({ ...formData, cantidad: parseInt(e.target.value) || 1 })}
+                onFocus={(e) => e.target.select()}
+                required 
+                className={stockInsuficiente ? 'border-orange-500 focus:ring-orange-500' : ''}
+              />
+              {stockInsuficiente && itemSeleccionado && (
+                <p className="text-orange-600 font-bold text-sm flex items-center gap-1">
+                  <AlertCircle size={14} /> Solo quedan {itemSeleccionado.stock_disponible} unidades disponibles.
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <label htmlFor="observaciones_insumo" className="font-bold text-gray-700 text-lg">
+                Observaciones iniciales
+              </label>
+              <Input 
+                id="observaciones_insumo"
+                value={formData.observaciones}
+                onChange={(e) => setFormData({ ...formData, observaciones: e.target.value })}
+                placeholder="Ej. Insumo consumible/prestable entregado."
               />
             </div>
           </>
@@ -1364,14 +1563,15 @@ export default function PrestamosPage() {
               <Button 
                 type="submit" 
                 className={`flex-1 ${
-                  formData.tipo_recurso === "Libro" && (sinStock || stockInsuficiente) 
+                  (formData.tipo_recurso === "Libro" || formData.tipo_recurso === "Insumo") && (sinStock || stockInsuficiente) 
                     ? 'opacity-50 cursor-not-allowed' : ''
                 }`}
                 disabled={
                   isSubmitting ||
                   !formData.socio_id || 
                   (formData.tipo_recurso === "Libro" && (sinStock || stockInsuficiente || !formData.libro_id)) ||
-                  (formData.tipo_recurso === "Equipo" && !formData.activo_id)
+                  (formData.tipo_recurso === "Equipo" && !formData.activo_id) ||
+                  (formData.tipo_recurso === "Insumo" && (sinStock || stockInsuficiente || !formData.insumo_id))
                 }
               >
                 {isSubmitting ? (
@@ -1397,7 +1597,7 @@ export default function PrestamosPage() {
         <form onSubmit={confirmarDevolucion} className="flex flex-col gap-5">
           <div className="bg-blue-50 p-4 rounded-lg border border-blue-100">
             <p className="text-gray-800 text-lg mb-1">
-              <span className="font-bold">{devolucionModal.tipoItem === 'Equipo' ? 'Equipo:' : 'Libro:'}</span> {devolucionModal.libroTitulo}
+              <span className="font-bold">{devolucionModal.tipoItem}:</span> {devolucionModal.libroTitulo}
             </p>
             <p className="text-gray-800 text-lg mb-1">
               <span className="font-bold">Socio:</span> {devolucionModal.socioNombre}
@@ -1449,45 +1649,33 @@ export default function PrestamosPage() {
 
           <div className="flex flex-col gap-2">
             <label htmlFor="observaciones" className="font-bold text-gray-700 text-lg">
-              Condición del {devolucionModal.tipoItem === 'Equipo' ? 'equipo' : 'recurso'} / Observaciones {devolucionModal.unidadesDanas > 0 ? <span className="text-red-500">(Obligatorio)</span> : '(Opcional)'}
+              Condición del {devolucionModal.tipoItem.toLowerCase()} / Observaciones {devolucionModal.unidadesDanas > 0 ? <span className="text-red-500">(Obligatorio)</span> : '(Opcional)'}
             </label>
-            {devolucionModal.unidadesDanas > 0 ? (
-                <SelectorHibrido
-                  id="observaciones"
-                  name="observaciones"
-                  options={devolucionModal.tipoItem === 'Equipo' ? [
-                    "Equipo no enciende",
-                    "Pantalla dañada/trizada",
-                    "Cargador/Cables dañados",
-                    "Teclado/Mouse con fallas",
-                    "Golpe/Daño físico externo",
-                    "Falla de software/lentitud"
-                  ] : [
-                    "Libro con desgaste leve",
-                    "Portada/Lomo dañado",
-                    "Hojas sueltas o rayadas",
-                    "Libro mojado/manchado"
-                  ]}
-                  defaultValue={devolucionModal.observaciones}
-                  onChange={(val) => setDevolucionModal({ ...devolucionModal, observaciones: val })}
-                  required={true}
-                  placeholder={devolucionModal.tipoItem === 'Equipo' ? "Describa la falla detectada..." : "Describa el daño detectado..."}
-                  className={!devolucionModal.observaciones.trim() ? 'border-orange-400 focus:ring-orange-500' : 'border-gray-300'}
-                />
-            ) : (
-              <Input
-                id="observaciones"
-                type="text"
-                placeholder={devolucionModal.tipoItem === 'Equipo' ? "Ej: Todo operativo, sin daños físicos, etc." : "Ej: Todo en buen estado, desgaste normal, etc."}
-                value={devolucionModal.observaciones}
-                onChange={(e) => setDevolucionModal({ ...devolucionModal, observaciones: e.target.value })}
-                required={false}
-                className="bg-white"
-              />
-            )}
+            <SelectorHibrido
+              id="observaciones"
+              name="observaciones"
+              options={
+                devolucionModal.unidadesDanas > 0 
+                ? (devolucionModal.tipoItem === 'Equipo' 
+                  ? ["Equipo no enciende", "Pantalla dañada/trizada", "Cargador/Cables dañados", "Teclado/Mouse con fallas", "Golpe/Daño físico externo", "Falla de software/lentitud"]
+                  : devolucionModal.tipoItem === 'Insumo'
+                  ? ["Insumo agotado", "Envase dañado/roto", "Insumo sucio/inutilizable", "Partes faltantes"]
+                  : ["Portada/Lomo dañado", "Hojas sueltas o rayadas", "Libro mojado/manchado", "Páginas faltantes"])
+                : (devolucionModal.tipoItem === 'Equipo'
+                  ? ["Equipo operativo y limpio", "Sin daños físicos", "Cables y accesorios completos", "Funcionamiento normal"]
+                  : devolucionModal.tipoItem === 'Insumo'
+                  ? ["Insumo devuelto en buen estado", "Paquete completo", "Sin uso aparente", "Resto de insumo devuelto"]
+                  : ["Todo en buen estado", "Desgaste normal", "Leve desgaste en lomo", "Leído y devuelto"])
+              }
+              defaultValue={devolucionModal.observaciones}
+              onChange={(val) => setDevolucionModal({ ...devolucionModal, observaciones: val })}
+              required={devolucionModal.unidadesDanas > 0}
+              placeholder={devolucionModal.unidadesDanas > 0 ? "Describa el problema detectado..." : "Ej: Todo en buen estado, desgaste normal, etc."}
+              className={devolucionModal.unidadesDanas > 0 && !devolucionModal.observaciones.trim() ? 'border-orange-400 focus:ring-orange-500' : 'border-gray-300'}
+            />
             <p className="text-sm text-gray-500">
               {devolucionModal.unidadesDanas > 0 
-                ? `El detalle de la ${devolucionModal.tipoItem === 'Equipo' ? 'falla' : 'lesión'} es obligatorio para el taller.`
+                ? `El detalle de la falla o daño es obligatorio para el taller.`
                 : "Información adicional opcional sobre el estado de la entrega."}
             </p>
           </div>
@@ -1578,7 +1766,7 @@ export default function PrestamosPage() {
               
               <div className="bg-blue-50 p-4 rounded-lg border border-blue-100 flex flex-col gap-3">
                 <h4 className="text-sm font-bold text-blue-500 uppercase tracking-wider flex items-center gap-2">
-                  <FileText size={16} /> {detalleModal.registro.tipo_item || (detalleModal.registro.activo_id ? 'Equipo' : 'Libro')}
+                  <FileText size={16} /> {detalleModal.registro.tipo_item || (detalleModal.registro.activo_id ? 'Equipo' : detalleModal.registro.insumo_id ? 'Insumo' : 'Libro')}
                 </h4>
                 
                 <div className="flex flex-col gap-1">
@@ -1586,7 +1774,11 @@ export default function PrestamosPage() {
                     {detalleModal.registro.item_nombre || detalleModal.registro.libro || 'Desconocido'}
                   </p>
                   <p className="text-gray-600 font-medium text-sm">
-                    {(detalleModal.registro.tipo_item === 'Equipo' || detalleModal.registro.activo_id) ? 'Nº Serie: ' : 'ISBN: '} {detalleModal.registro.identificador || detalleModal.registro.libro_isbn || 'N/A'}
+                    {detalleModal.registro.tipo_item === 'Equipo' || detalleModal.registro.activo_id 
+                      ? 'Nº Serie: ' 
+                      : detalleModal.registro.tipo_item === 'Insumo' || detalleModal.registro.insumo_id
+                      ? 'ID: '
+                      : 'ISBN: '} {detalleModal.registro.identificador || detalleModal.registro.libro_isbn || 'N/A'}
                   </p>
                 </div>
 

@@ -384,34 +384,38 @@ export default function SociosPage() {
             </div>
           ) : (
             sociosFiltrados.map((socio) => (
-              <div key={socio.id} className="p-4 flex flex-col gap-2 hover:bg-gray-50 active:bg-gray-100 transition-colors">
-                <div className="flex justify-between items-start">
-                  <div className="flex items-start gap-2">
-                    <span className="font-bold text-gray-900 text-lg leading-tight">{socio.nombre_completo}</span>
+              <div key={socio.id} className="p-4 flex flex-col gap-5 hover:bg-gray-50 active:bg-gray-100 transition-colors">
+                <div className="flex justify-between items-start gap-4">
+                  {/* Izquierda: Nombre y RUT */}
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="font-bold text-gray-900 text-lg leading-tight truncate">{socio.nombre_completo}</span>
+                    <span className="font-mono text-sm text-gray-500">{socio.rut}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => openEdit(socio)}
-                    className="h-10 w-10 inline-flex items-center justify-center rounded-full text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-                    aria-label="Editar socio"
-                    title="Editar"
-                  >
-                    <Pencil size={18} />
-                  </button>
-                  <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                    socio.tipo === 'Estudiante' ? 'bg-green-100 text-green-800' :
-                    socio.tipo === 'Profesor' ? 'bg-purple-100 text-purple-800' :
-                    'bg-gray-100 text-gray-800'
-                  }`}>
-                    {socio.tipo}
-                  </span>
+                  
+                  {/* Derecha: Tipo y Curso */}
+                  <div className="flex flex-col items-end gap-2 shrink-0">
+                    <span className={`py-1 px-2 rounded-lg text-[10px] font-bold uppercase tracking-wider border ${
+                      socio.tipo === 'Estudiante' ? 'bg-green-50 text-green-700 border-green-200' :
+                      socio.tipo === 'Profesor' ? 'bg-purple-50 text-purple-700 border-purple-200' :
+                      'bg-gray-50 text-gray-700 border-gray-200'
+                    }`}>
+                      {socio.tipo}
+                    </span>
+                    <span className="font-medium bg-slate-100 px-3 py-1 rounded-full text-[11px] text-slate-700 border border-slate-200 whitespace-nowrap">
+                      {socio.curso || "Sin Curso"}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center text-sm text-gray-600 mt-1">
-                  <span className="font-mono">{socio.rut}</span>
-                  <span className="font-medium bg-gray-100 px-2 py-0.5 rounded text-gray-700">
-                    {socio.curso || "Sin Curso"}
-                  </span>
-                </div>
+
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openEdit(socio)}
+                  className="w-full bg-white border-gray-200 text-gray-700 font-bold h-11 flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Pencil size={18} />
+                  Editar Socio
+                </Button>
               </div>
             ))
           )}

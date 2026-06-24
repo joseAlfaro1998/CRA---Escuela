@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { 
   Handshake, AlertTriangle, BookOpen, BookCheck, Wrench, 
-  BarChart3, Users, CheckCircle2, CalendarX, X, Info, Monitor, Laptop, Banknote, Calendar
+  BarChart3, Users, CheckCircle2, CalendarX, X, Info, Monitor, Laptop, Banknote, Calendar, Package
 } from "lucide-react";
 import Link from "next/link";
 import { Modal } from "@/components/ui/Modal";
@@ -21,6 +21,8 @@ import { darDeBajaLibroAction } from "./actions";
 import { createClient } from "@/utils/supabase/client";
 import { useAuth } from "@/context/AuthContext";
 
+import { InventoryDonutChart } from "@/components/ui/InventoryDonutChart";
+
 export function DashboardClientWrapper({ 
   resumenInventario, 
   porcentajeDisponibilidad, 
@@ -28,7 +30,9 @@ export function DashboardClientWrapper({
   librosPopulares, 
   sociosDeudores,
   registrosTaller,
-  metricasEquipos
+  metricasEquipos,
+  insumosAlerta,
+  totalesInventario
 }) {
   const router = useRouter();
   const { user } = useAuth();
@@ -144,14 +148,8 @@ export function DashboardClientWrapper({
     }
   };
 
-   // Calcular total de items en mantención unificado por tipo (Deduciendo por ID)
-    const cantLibrosTaller = registrosTaller
-      .filter(r => !!r.libro_id)
-      .reduce((acc, curr) => acc + (curr.cantidad || 1), 0);
-      
-    const cantEquiposTaller = registrosTaller
-      .filter(r => !!r.activo_id)
-      .reduce((acc, curr) => acc + (curr.cantidad || 1), 0);
+    // Calcular total de items en mantención unificado por tipo (Deduciendo por ID)
+    const totalTaller = registrosTaller.length;
  
     return (
     <div className="flex flex-col gap-10 max-w-[1600px] mx-auto p-4 md:p-0">
@@ -190,11 +188,13 @@ export function DashboardClientWrapper({
       {/* Componente PWA Install (Aparecerá dinámicamente si el navegador lo permite) */}
       <InstallPWA />
 
-      {/* Tarjetas de Resumen (KPIs) - Libros */}
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xl font-bold text-gray-800 ml-2">Resumen de Libros</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-blue-200 transition-colors">
+      {/* Layout Unificado de Resumen y Gráfico */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+        
+        {/* Columna Izquierda: Tarjetas KPI */}
+        <div className="xl:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-6">
+          
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-blue-200 transition-colors">
             <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-5 rounded-2xl text-blue-600">
               <BookOpen size={36} strokeWidth={1.5} />
             </div>
@@ -204,7 +204,7 @@ export function DashboardClientWrapper({
             </div>
           </div>
 
-          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-green-200 transition-colors">
+          <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-green-200 transition-colors">
             <div className="bg-gradient-to-br from-green-50 to-green-100 p-5 rounded-2xl text-green-600">
               <BookCheck size={36} strokeWidth={1.5} />
             </div>
@@ -217,15 +217,16 @@ export function DashboardClientWrapper({
             </div>
           </div>
 
+          {/* Tarjeta Unificada de Taller */}
           <button 
-            onClick={() => cantLibrosTaller > 0 && setTallerModal({ isOpen: true, activeTab: "libros" })}
-            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left relative ${
-              cantLibrosTaller > 0 
+            onClick={() => registrosTaller.length > 0 && setTallerModal({ isOpen: true, activeTab: "todos" })}
+            className={`p-6 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left relative ${
+              registrosTaller.length > 0 
                 ? 'bg-white border-orange-100 hover:border-orange-200 hover:shadow-md cursor-pointer' 
                 : 'bg-gray-50/50 border-gray-100 opacity-80 cursor-default'
             }`}
           >
-            {cantLibrosTaller > 0 && (
+            {registrosTaller.length > 0 && (
               <div 
                 onClick={(e) => {
                   e.stopPropagation();
@@ -238,88 +239,55 @@ export function DashboardClientWrapper({
               </div>
             )}
             <div className={`p-5 rounded-2xl transition-colors ${
-              cantLibrosTaller > 0 
+              registrosTaller.length > 0 
                 ? 'bg-gradient-to-br from-orange-50 to-orange-100 text-orange-600' 
                 : 'bg-gray-100 text-gray-400'
             }`}>
               <Wrench size={36} strokeWidth={1.5} />
             </div>
             <div>
-              <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">En Mantención</p>
+              <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">Recursos en Taller</p>
               <div className="flex items-center gap-2">
                 <h4 className={`text-4xl font-black leading-none ${
-                  cantLibrosTaller > 0 ? 'text-orange-700' : 'text-gray-400'
+                  registrosTaller.length > 0 ? 'text-orange-700' : 'text-gray-400'
                 }`}>
-                  {cantLibrosTaller}
+                  {registrosTaller.length}
                 </h4>
-                {cantLibrosTaller > 0 && (
+                {registrosTaller.length > 0 && (
                   <span className="text-[10px] bg-orange-100 text-orange-600 px-2 py-0.5 rounded-full font-bold animate-bounce">VER</span>
                 )}
               </div>
             </div>
           </button>
-        </div>
-      </div>
 
-      {/* Tarjetas de Resumen (KPIs) - Equipos */}
-      <div className="flex flex-col gap-2">
-        <h3 className="text-xl font-bold text-gray-800 ml-2 flex items-center gap-2">
-          <Monitor size={20} className="text-blue-600"/> Resumen de Equipos Tecnológicos
-        </h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="bg-white p-8 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-blue-200 transition-colors">
-            <div className="bg-gradient-to-br from-blue-50 to-blue-100 p-5 rounded-2xl text-blue-600 flex gap-2">
-              <Monitor size={36} strokeWidth={1.5} />
-              <Laptop size={36} strokeWidth={1.5} />
+          {/* Tarjeta de Insumos Alerta (Mantenida por su importancia) */}
+          <Link href="/dashboard/insumos" className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-6 group hover:border-red-200 transition-colors cursor-pointer">
+            <div className={`p-5 rounded-2xl transition-colors flex gap-2 ${insumosAlerta?.length > 0 ? 'bg-gradient-to-br from-red-50 to-red-100 text-red-600' : 'bg-gray-50 text-gray-400'}`}>
+              <Package size={36} strokeWidth={1.5} />
             </div>
             <div>
-              <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">Equipos en Uso (Prestados)</p>
-              <h4 className="text-4xl font-black text-gray-900 leading-none">{metricasEquipos?.total_equipos_uso || 0}</h4>
-            </div>
-          </div>
-
-          <button 
-            onClick={() => cantEquiposTaller > 0 && setTallerModal({ isOpen: true, activeTab: "equipos" })}
-            className={`p-8 rounded-2xl shadow-sm border transition-all flex items-center gap-6 group text-left relative ${
-              cantEquiposTaller > 0 
-                ? 'bg-white border-amber-100 hover:border-amber-200 hover:shadow-md cursor-pointer' 
-                : 'bg-gray-50/50 border-gray-100 opacity-80 cursor-default'
-            }`}
-          >
-            {cantEquiposTaller > 0 && (
-              <div 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowInfoTaller(true);
-                }}
-                className="absolute top-4 right-4 p-1 text-amber-400 hover:text-amber-600 transition-colors"
-                title="¿Cómo funciona el taller?"
-              >
-                <Info size={18} />
-              </div>
-            )}
-            <div className={`p-5 rounded-2xl transition-colors ${
-              cantEquiposTaller > 0 
-                ? 'bg-gradient-to-br from-amber-50 to-amber-100 text-amber-600' 
-                : 'bg-gray-100 text-gray-400'
-            }`}>
-              <Wrench size={36} strokeWidth={1.5} />
-            </div>
-            <div>
-              <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">Equipos en Mantención</p>
+              <p className="text-gray-400 font-light uppercase tracking-[0.2em] text-[10px] mb-1">Insumos Alerta Stock</p>
               <div className="flex items-center gap-2">
-                <h4 className={`text-4xl font-black leading-none ${
-                  cantEquiposTaller > 0 ? 'text-amber-700' : 'text-gray-400'
-                }`}>
-                  {cantEquiposTaller}
-                </h4>
-                {cantEquiposTaller > 0 && (
-                  <span className="text-[10px] bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full font-bold animate-bounce">VER</span>
-                )}
+                  <h4 className={`text-4xl font-black leading-none ${insumosAlerta?.length > 0 ? 'text-red-600' : 'text-gray-900'}`}>{insumosAlerta?.length || 0}</h4>
+                  {insumosAlerta?.length > 0 && (
+                    <span className="text-[10px] bg-red-100 text-red-600 px-2 py-0.5 rounded-full font-bold animate-pulse">REVISAR</span>
+                  )}
               </div>
             </div>
-          </button>
+          </Link>
+          
         </div>
+
+        {/* Columna Derecha: Gráfico Donut */}
+        <div className="xl:col-span-1 bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col justify-center items-center">
+          <h3 className="text-lg font-bold text-gray-900 mb-2 w-full text-left flex items-center gap-2">
+            <BarChart3 size={20} className="text-blue-600"/> Distribución de Inventario
+          </h3>
+          <div className="w-full flex-1 min-h-[350px]">
+            <InventoryDonutChart data={totalesInventario || { libros: 0, equipos: 0, insumos: 0 }} />
+          </div>
+        </div>
+
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
@@ -489,11 +457,12 @@ export function DashboardClientWrapper({
       >
         <div className="flex flex-col gap-6">
           {/* Sistema de Navegación por Pestañas (Minimalista) */}
-          <div className="flex bg-gray-100 p-1 rounded-xl w-full">
+          <div className="flex bg-gray-100 p-1 rounded-xl w-full overflow-x-auto hide-scrollbar">
             {[
               { id: "todos", label: "Todos", count: registrosTaller.length },
               { id: "libros", label: "Libros", count: registrosTaller.filter(r => !!r.libro_id).length },
-              { id: "equipos", label: "Equipos", count: registrosTaller.filter(r => !!r.activo_id).length }
+              { id: "equipos", label: "Equipos", count: registrosTaller.filter(r => !!r.activo_id).length },
+              { id: "insumos", label: "Insumos", count: registrosTaller.filter(r => !!r.insumo_id).length }
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -520,6 +489,7 @@ export function DashboardClientWrapper({
             {registrosTaller.filter(item => {
               if (tallerModal.activeTab === "libros") return !!item.libro_id;
               if (tallerModal.activeTab === "equipos") return !!item.activo_id;
+              if (tallerModal.activeTab === "insumos") return !!item.insumo_id;
               return true;
             }).length === 0 ? (
               <div className="text-center py-12 bg-gray-50 rounded-2xl border border-dashed border-gray-200">
@@ -531,12 +501,14 @@ export function DashboardClientWrapper({
                 .filter(item => {
                   if (tallerModal.activeTab === "libros") return !!item.libro_id;
                   if (tallerModal.activeTab === "equipos") return !!item.activo_id;
+                  if (tallerModal.activeTab === "insumos") return !!item.insumo_id;
                   return true;
                 })
                 .map(item => {
-                  const nombre = item.libros?.titulo || item.activos?.nombre || "Recurso";
+                  const nombre = item.libros?.titulo || item.activos?.nombre || item.insumos?.nombre || "Recurso";
                   const esLibro = !!item.libro_id;
-                  const etiquetaTipo = esLibro ? 'LIBRO' : 'EQUIPO';
+                  const esEquipo = !!item.activo_id;
+                  const etiquetaTipo = esLibro ? 'LIBRO' : esEquipo ? 'EQUIPO' : 'INSUMO';
                   
                   return (
                     <div key={item.id} className="flex flex-col gap-3 p-5 bg-white border border-gray-200 rounded-2xl shadow-sm hover:border-blue-200 transition-colors group">

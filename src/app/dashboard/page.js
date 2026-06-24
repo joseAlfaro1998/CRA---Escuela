@@ -2,6 +2,7 @@ import { prestamosService } from "@/services/prestamosService";
 import { librosService } from "@/services/librosService";
 import { sociosService } from "@/services/sociosService";
 import { activosService } from "@/services/activosService";
+import { insumosService } from "@/services/insumosService";
 import { createClient } from "@/utils/supabase/server";
 import { CalendarX, AlertTriangle, BookOpen, BookCheck, Wrench, BarChart3, Users, CheckCircle2, Zap, Handshake, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -18,9 +19,11 @@ export default async function DashboardPage() {
   let sociosDeudores = [];
   let registrosTaller = []; // Nueva lista unificada
   let metricasEquipos = { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
+  let insumosAlerta = [];
+  let totalesInventario = { libros: 0, equipos: 0, insumos: 0 };
 
   try {
-    const [prestamos, resumen, populares, deudores, equiposMetricas, tallerData] = await Promise.all([
+    const [prestamos, resumen, populares, deudores, equiposMetricas, tallerData, insumos] = await Promise.all([
       prestamosService.obtenerPrestamosActivos(supabase),
       librosService.obtenerResumenInventario(supabase),
       librosService.obtenerLibrosPopulares(supabase),
@@ -31,10 +34,12 @@ export default async function DashboardPage() {
         .select(`
           *,
           libros (titulo, autor),
-          activos (nombre)
+          activos (nombre),
+          insumos (nombre)
         `)
         .eq("estado", "En Reparación")
-        .order("fecha_ingreso", { ascending: false })
+        .order("fecha_ingreso", { ascending: false }),
+      insumosService.obtenerInsumos(supabase)
     ]);
     
     prestamosActivos = prestamos || [];
@@ -42,7 +47,17 @@ export default async function DashboardPage() {
     librosPopulares = populares || [];
     sociosDeudores = deudores || [];
     registrosTaller = tallerData?.data || [];
-    metricasEquipos = equiposMetricas || { total_equipos_uso: 0, total_equipos_mantenimiento: 0 };
+    metricasEquipos = equiposMetricas || { total_equipos_uso: 0, total_equipos_mantenimiento: 0, total_equipos_activos: 0 };
+    
+    // Insumos en alerta de stock (<= 3)
+    insumosAlerta = (insumos || []).filter(i => i.stock_disponible <= 3);
+
+    // Totales para gráfico de distribución
+    totalesInventario = {
+      libros: resumenInventario?.total_ejemplares || 0,
+      equipos: metricasEquipos?.total_equipos_activos || 0,
+      insumos: (insumos || []).reduce((acc, curr) => acc + (curr.stock_total || 0), 0)
+    };
   } catch (error) {
     console.error("Error al cargar datos en dashboard:", error);
   }
@@ -111,6 +126,8 @@ export default async function DashboardPage() {
       sociosDeudores={sociosDeudores}
       registrosTaller={registrosTaller}
       metricasEquipos={metricasEquipos}
+      insumosAlerta={insumosAlerta}
+      totalesInventario={totalesInventario}
     />
   );
 }

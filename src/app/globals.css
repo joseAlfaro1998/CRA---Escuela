@@ -43,3 +43,37 @@ body {
     opacity: 1;
   }
 }
+
+/* Estilos para Toasts de Sonner */
+.sonner-toast-custom [data-close-button] {
+  top: 8px !important;
+  right: 8px !important;
+  left: auto !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #e2e8f0 !important;
+  color: #64748b !important;
+  transition: all 0.2s ease !important;
+  opacity: 0;
+  transform: scale(0.9);
+}
+
+.sonner-toast-custom:hover [data-close-button] {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.sonner-toast-custom [data-close-button]:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* Evitar que el toast quede detrás de modales */
+[data-sonner-toaster] {
+  z-index: 999999999 !important;
+  position: fixed !important;
+}
+
+.sonner-toast-custom {
+  z-index: 999999999 !important;
+}

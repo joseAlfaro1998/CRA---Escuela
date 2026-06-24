@@ -419,9 +419,9 @@ export default function AgendaClientWrapper({ ocupacionActiva }) {
           <button
             onClick={exportarAgendaHoy}
             disabled={exporting || loading}
-            className="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1.5 rounded-lg flex items-center gap-2 hover:bg-emerald-100 transition-colors disabled:opacity-50"
+            className="min-h-[40px] text-sm font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-4 py-2 rounded-lg flex items-center gap-2 shadow-sm hover:bg-emerald-100 transition-colors disabled:opacity-50"
           >
-            {exporting ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+            {exporting ? <Loader2 size={16} className="animate-spin" /> : <FileSpreadsheet size={16} />}
             Descargar Agenda del Día
           </button>
         </div>
