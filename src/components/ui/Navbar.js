@@ -43,6 +43,7 @@ export default function Navbar() {
     { href: "/socios", label: "Socios" },
     { href: "/caja", label: "Caja" },
     { href: "/agenda", label: "Agenda" },
+    { href: "/manual", label: "Ayuda" },
   ];
 
   return (
