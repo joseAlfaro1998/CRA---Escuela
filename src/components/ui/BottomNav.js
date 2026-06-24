@@ -126,6 +126,16 @@ export default function BottomNav() {
                   Agenda BiblioCRA
                 </Link>
               </li>
+              <li>
+                <Link 
+                  href="/manual" 
+                  onClick={() => setIsMenuOpen(false)}
+                  className="flex items-center gap-4 p-4 min-h-[44px] bg-blue-50 text-blue-700 rounded-xl font-bold active:bg-blue-100 transition-colors"
+                >
+                  <BookOpen size={24} />
+                  Manual de Usuario
+                </Link>
+              </li>
               {canSeeAdminPanel && (
                 <li>
                   <Link 

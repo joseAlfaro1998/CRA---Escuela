@@ -47,6 +47,7 @@ export default function PrestamosPage() {
   const [isRecursoFilterOpen, setIsRecursoFilterOpen] = useState(false);
   const [isEquipoFilterOpen, setIsEquipoFilterOpen] = useState(false);
   const [filtroMateriaRecurso, setFiltroMateriaRecurso] = useState("Todas");
+  const [sociosDeudores, setSociosDeudores] = useState([]);
   const [filtroTipoEquipo, setFiltroTipoEquipo] = useState("Todas");
   const [isComboboxOpen, setIsComboboxOpen] = useState(false);
   const [isSocioComboboxOpen, setIsSocioComboboxOpen] = useState(false);
@@ -301,19 +302,21 @@ export default function PrestamosPage() {
   const cargarDatos = async ({ includeHistorial = historialCargado } = {}) => {
     setIsLoading(true);
     try {
-      const [prestamosData, librosData, activosData, insumosData, sociosData, historialData] = await Promise.all([
+      const [prestamosData, librosData, activosData, insumosData, sociosData, historialData, deudoresData] = await Promise.all([
         prestamosService.obtenerPrestamosActivos(),
         librosService.obtenerLibros(),
         activosService.obtenerActivos(),
         insumosService.obtenerInsumos(),
         sociosService.obtenerSocios(),
-        includeHistorial ? prestamosService.obtenerHistorialDetallado() : Promise.resolve(null)
+        includeHistorial ? prestamosService.obtenerHistorialDetallado() : Promise.resolve(null),
+        sociosService.obtenerSociosDeudores()
       ]);
       setPrestamos(prestamosData || []);
       setLibros(librosData || []);
       setActivos(activosData || []);
       setInsumos(insumosData || []);
       setSocios(sociosData || []);
+      setSociosDeudores(deudoresData || []);
       if (includeHistorial) {
         setHistorial(historialData || []);
         setHistorialCargado(true);
@@ -328,6 +331,13 @@ export default function PrestamosPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    // Verificar si el socio es deudor antes de proceder (Bloqueo Opcional/Advertencia)
+    const esDeudor = sociosDeudores.some(d => d.rut === socios.find(s => s.id === formData.socio_id)?.rut);
+    if (esDeudor) {
+      const confirmar = window.confirm("ATENCIÓN: Este socio tiene deudas pendientes (préstamos vencidos).\n\n¿Estás seguro de que deseas registrar un NUEVO préstamo de todas formas?");
+      if (!confirmar) return;
+    }
+
     setIsSubmitting(true);
     const loadingToast = toast.loading("Registrando préstamo...");
     
@@ -1033,7 +1043,14 @@ export default function PrestamosPage() {
                                   isSelected ? 'bg-blue-50 text-blue-800' : 'hover:bg-gray-50'
                                 }`}
                               >
-                                <span className="font-bold text-sm leading-tight">{socio.nombre_completo}</span>
+                                <div className="flex justify-between items-start w-full">
+                                  <span className="font-bold text-sm leading-tight">{socio.nombre_completo}</span>
+                                  {sociosDeudores.some(d => d.rut === socio.rut) && (
+                                    <span className="text-[10px] bg-red-100 text-red-700 px-1.5 py-0.5 rounded-sm font-bold flex items-center gap-1 shrink-0 ml-2">
+                                      <AlertCircle size={10} /> Deudor
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="flex items-center justify-between mt-1">
                                   <span className="text-xs text-gray-500">{socio.rut}</span>
                                   {socio.curso && (
@@ -1143,6 +1160,19 @@ export default function PrestamosPage() {
                 <p className="text-[10px] text-orange-600 font-bold mt-1 italic">
                   No se encontraron resultados con los filtros actuales.
                 </p>
+              )}
+
+              {/* Alerta de Deudor */}
+              {formData.socio_id && sociosDeudores.some(d => d.rut === socios.find(s => s.id === formData.socio_id)?.rut) && (
+                <div className="col-span-full mt-2 bg-red-50 border-l-4 border-red-500 p-3 rounded-r-lg flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
+                  <AlertCircle className="text-red-500 mt-0.5 shrink-0" size={20} />
+                  <div>
+                    <h4 className="text-red-800 font-bold text-sm">Socio con Deuda Activa</h4>
+                    <p className="text-red-700 text-xs mt-0.5">
+                      Este usuario tiene préstamos con fecha de devolución vencida. Considera regularizar su situación antes de registrar un nuevo préstamo.
+                    </p>
+                  </div>
+                </div>
               )}
             </div>
 
