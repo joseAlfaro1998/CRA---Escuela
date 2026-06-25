@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
+import { usePathname } from "next/navigation";
 
 const AuthContext = createContext();
 
@@ -14,6 +15,7 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [role, setRole] = useState(null);
   const [loading, setLoading] = useState(true);
+  const pathname = usePathname();
   
   useEffect(() => {
     let mounted = true;
@@ -80,7 +82,31 @@ export const AuthProvider = ({ children }) => {
       mounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, []); // Quitamos pathname de aquí, ya que causaba re-renderizados innecesarios
+
+  // Agregamos un useEffect secundario solo para forzar la re-evaluación del estado
+  // cuando cambia la ruta, asegurándonos de que si hay sesión pero no usuario en memoria, se cargue.
+  useEffect(() => {
+    if (!user && !loading) {
+      setLoading(true);
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.user) {
+          setUser(session.user);
+          supabase
+            .from("perfiles")
+            .select("rol")
+            .eq("id", session.user.id)
+            .single()
+            .then(({ data }) => {
+              setRole(data?.rol || null);
+              setLoading(false);
+            });
+        } else {
+          setLoading(false);
+        }
+      });
+    }
+  }, [pathname, user, loading]);
 
   return (
     <AuthContext.Provider value={{ user, role, loading }}>

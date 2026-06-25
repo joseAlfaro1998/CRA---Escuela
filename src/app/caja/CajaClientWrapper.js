@@ -19,9 +19,9 @@ export default function CajaClientWrapper({ resumenDiario }) {
   const FILAS_PLANTILLA = 30;
   const COLUMNAS_PLANTILLA = [
     { key: "fecha", label: "FECHA", width: 25 },
-    { key: "nombre", label: "NOMBRE Y APELLIDO", width: 70 },
-    { key: "curso", label: "CURSO", width: 30 },
-    { key: "insumo", label: "INSUMO", width: 45 },
+    { key: "nombre", label: "NOMBRE Y APELLIDO", width: 66 },
+    { key: "curso", label: "CURSO", width: 36 },
+    { key: "insumo", label: "INSUMO", width: 43 },
     { key: "cantidad", label: "CANTIDAD", width: 20 },
   ];
 
@@ -381,6 +381,49 @@ export default function CajaClientWrapper({ resumenDiario }) {
       const rowHeight = (tableHeight - headerHeight) / FILAS_PLANTILLA;
       const filas = construirFilasPlantilla(transacciones);
 
+      const fitTextToLines = (text, maxWidth, maxLines = 2) => {
+        const value = String(text ?? "").trim();
+        if (!value) return [];
+
+        const lines = doc.splitTextToSize(value, Math.max(maxWidth, 1));
+        if (lines.length <= maxLines) return lines;
+
+        const trimmed = lines.slice(0, maxLines);
+        let lastLine = String(trimmed[maxLines - 1] ?? "");
+
+        while (lastLine.length > 0) {
+          const candidate = `${lastLine}…`;
+          if (doc.getTextWidth(candidate) <= maxWidth) {
+            trimmed[maxLines - 1] = candidate;
+            return trimmed;
+          }
+          lastLine = lastLine.slice(0, -1).trimEnd();
+        }
+
+        trimmed[maxLines - 1] = "…";
+        return trimmed;
+      };
+
+      const drawCellText = ({ text, x, yCenter, width, align = "left", maxLines = 2 }) => {
+        const innerPadding = 1.5;
+        const maxTextWidth = width - innerPadding * 2;
+        const lines = fitTextToLines(text, maxTextWidth, maxLines);
+        if (lines.length === 0) return;
+
+        const lineHeight = 2.8;
+        const blockHeight = lineHeight * lines.length;
+        const startY = yCenter - blockHeight / 2 + 1.9;
+
+        lines.forEach((line, index) => {
+          const textY = startY + index * lineHeight;
+          if (align === "center") {
+            doc.text(line, x + width / 2, textY, { align: "center", baseline: "middle" });
+          } else {
+            doc.text(line, x + innerPadding, textY, { baseline: "middle" });
+          }
+        });
+      };
+
       doc.setTextColor(51, 65, 85);
       doc.setDrawColor(148, 163, 184);
       doc.setLineWidth(0.2);
@@ -419,28 +462,47 @@ export default function CajaClientWrapper({ resumenDiario }) {
       }
 
       filas.forEach((fila, index) => {
-        const y = tableY + headerHeight + rowHeight * index + rowHeight / 2 + 1;
-        let textX = tableX + 1.8;
-
-        const truncateText = (text, maxLength) => {
-          if (!text) return "";
-          const str = String(text);
-          return str.length > maxLength ? str.substring(0, maxLength - 1) + "…" : str;
-        };
+        const yCenter = tableY + headerHeight + rowHeight * index + rowHeight / 2;
+        let cellX = tableX;
 
         doc.setFont("helvetica", "normal");
-        doc.setFontSize(8);
-        doc.text(truncateText(fila.fecha, 14), textX, y, { baseline: "middle" });
-        textX += COLUMNAS_PLANTILLA[0].width;
-        doc.text(truncateText(fila.nombre, 45), textX + 1.5, y, { baseline: "middle" });
-        textX += COLUMNAS_PLANTILLA[1].width;
-        doc.text(truncateText(fila.curso, 18), textX + 1.5, y, { baseline: "middle" });
-        textX += COLUMNAS_PLANTILLA[2].width;
-        doc.text(truncateText(fila.insumo, 30), textX + 1.5, y, { baseline: "middle" });
-        textX += COLUMNAS_PLANTILLA[3].width;
-        doc.text(truncateText(fila.cantidad, 10), textX + COLUMNAS_PLANTILLA[4].width / 2, y, {
-          baseline: "middle",
+        doc.setFontSize(7);
+        drawCellText({
+          text: fila.fecha,
+          x: cellX,
+          yCenter,
+          width: COLUMNAS_PLANTILLA[0].width,
+          maxLines: 1,
+        });
+        cellX += COLUMNAS_PLANTILLA[0].width;
+        drawCellText({
+          text: fila.nombre,
+          x: cellX,
+          yCenter,
+          width: COLUMNAS_PLANTILLA[1].width,
+        });
+        cellX += COLUMNAS_PLANTILLA[1].width;
+        drawCellText({
+          text: fila.curso,
+          x: cellX,
+          yCenter,
+          width: COLUMNAS_PLANTILLA[2].width,
+        });
+        cellX += COLUMNAS_PLANTILLA[2].width;
+        drawCellText({
+          text: fila.insumo,
+          x: cellX,
+          yCenter,
+          width: COLUMNAS_PLANTILLA[3].width,
+        });
+        cellX += COLUMNAS_PLANTILLA[3].width;
+        drawCellText({
+          text: fila.cantidad,
+          x: cellX,
+          yCenter,
+          width: COLUMNAS_PLANTILLA[4].width,
           align: "center",
+          maxLines: 1,
         });
       });
 
