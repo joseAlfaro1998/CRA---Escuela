@@ -159,41 +159,61 @@ export default function InventarioPage() {
     haBuscadoExterno.current = true;
     
     setExtraData(prev => ({ ...prev, loading: true }));
+    
+    // Controlador de tiempo límite (3500ms)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3500);
+
     try {
       // 1. Intentar con Google Books API primero
       const googleApiKey = process.env.NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY;
       let metadata = null;
       
-      if (googleApiKey) {
-        const googleRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&key=${googleApiKey}`);
-        const googleData = await googleRes.json();
-        
-        if (googleData.totalItems > 0 && googleData.items[0]?.volumeInfo?.description) {
-          const info = googleData.items[0].volumeInfo;
-          metadata = {
-            description: info.description,
-            pageCount: info.pageCount || null,
-            thumbnail: info.imageLinks?.thumbnail ? info.imageLinks.thumbnail.replace('http://', 'https://') : null,
-            publishedDate: info.publishedDate || null
-          };
+      try {
+        if (googleApiKey) {
+          const googleRes = await fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn}&key=${googleApiKey}`, {
+            signal: controller.signal
+          });
+          if (googleRes.ok) {
+            const googleData = await googleRes.json();
+            if (googleData.totalItems > 0 && googleData.items[0]?.volumeInfo?.description) {
+              const info = googleData.items[0].volumeInfo;
+              metadata = {
+                description: info.description,
+                pageCount: info.pageCount || null,
+                thumbnail: info.imageLinks?.thumbnail ? info.imageLinks.thumbnail.replace('http://', 'https://') : null,
+                publishedDate: info.publishedDate || null
+              };
+            }
+          }
         }
-      }
 
-      // 2. Fallback: Open Library si Google no trajo resultados o descripción
-      if (!metadata) {
-        const olRes = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`);
-        const olData = await olRes.json();
-        const bookKey = `ISBN:${isbn}`;
-        
-        if (olData && olData[bookKey]) {
-          const info = olData[bookKey];
-          metadata = {
-            description: info.excerpts?.[0]?.text || info.notes || null,
-            pageCount: info.number_of_pages || null,
-            thumbnail: info.cover?.medium || null,
-            publishedDate: info.publish_date || null
-          };
+        // 2. Fallback: Open Library si Google no trajo resultados o descripción
+        if (!metadata) {
+          const olRes = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${isbn}&jscmd=data&format=json`, {
+            signal: controller.signal
+          });
+          if (olRes.ok) {
+            const olData = await olRes.json();
+            const bookKey = `ISBN:${isbn}`;
+            
+            if (olData && olData[bookKey]) {
+              const info = olData[bookKey];
+              metadata = {
+                description: info.excerpts?.[0]?.text || info.notes || null,
+                pageCount: info.number_of_pages || null,
+                thumbnail: info.cover?.medium || null,
+                publishedDate: info.publish_date || null
+              };
+            }
+          }
         }
+      } catch (fetchError) {
+        // FAIL-SAFE SILENCIOSO: Capturamos timeout (AbortError) o errores de red de forma segura
+        console.warn("fetchExtraData advertencia (timeout o red):", fetchError.message);
+        // metadata quedará en null, permitiendo que el flujo continúe sin romper la UI
+      } finally {
+        clearTimeout(timeoutId);
       }
 
       if (metadata) {
@@ -227,11 +247,12 @@ export default function InventarioPage() {
           }));
         }
       } else {
-        // Ninguna API devolvió datos
+        // Ninguna API devolvió datos o hubo timeout
         setExtraData({ loading: false, data: { description: null } });
       }
     } catch (error) {
-      console.error("Error fetching extra data:", error);
+      // Captura final ultra-segura para que jamás crashee la pantalla
+      console.error("Error inesperado en fetchExtraData:", error);
       setExtraData({ loading: false, data: { description: null } });
     }
   };
@@ -402,63 +423,42 @@ export default function InventarioPage() {
     const cleanIsbn = String(isbnVal).replace(/[^0-9Xx]/g, "").toUpperCase();
     if (!cleanIsbn) return;
     setIsbnLookup({ status: "loading", motivo: "", mensaje: "" });
-    const loadingToast = toast.loading("Buscando información en Open Library...");
+    const loadingToast = toast.loading("Buscando información del libro...");
     
     try {
-      // 1. Intentar con la API jscmd=data de Open Library (Client-side fetch)
-      const response = await fetch(`https://openlibrary.org/api/books?bibkeys=ISBN:${cleanIsbn}&jscmd=data&format=json`);
-      const data = await response.json();
-      const bookKey = `ISBN:${cleanIsbn}`;
+      // Delegamos la búsqueda directamente al servidor para asegurar el orden (Google Books -> Open Library)
+      const resultado = await buscarLibroPorIsbnAction(cleanIsbn);
       
-      if (data && data[bookKey]) {
-        const bookData = data[bookKey];
-        toast.success("¡Datos recuperados de Open Library!", { id: loadingToast });
+      if (resultado.exito) {
+        toast.success(`¡Libro encontrado! (${resultado.fuente === 'google_books' ? 'Google Books' : 'Open Library'})`, { id: loadingToast });
+        setIsbnLookup({ status: "found", motivo: "", mensaje: "" });
         
-        // Extraer autores
-        const authors = bookData.authors ? bookData.authors.map(a => a.name).join(", ") : "";
-        // Extraer editorial
-        const publisher = bookData.publishers ? bookData.publishers[0].name : "";
-        // Extraer materia (mapeo simple)
-        const subjects = bookData.subjects ? bookData.subjects.map(s => s.name.toLowerCase()) : [];
+        // Intentar detectar materia si no tenemos una asignada y la API nos dio un título
         let detectedMateria = "";
-        const materiaOptions = ["Novela", "Educación", "Cuento", "Historia", "Ciencias", "Ética", "Filosofía"];
-        
-        for (const m of materiaOptions) {
-          if (subjects.some(s => s.includes(m.toLowerCase()))) {
-            detectedMateria = m;
-            break;
+        if (!formData.materia) {
+          const materiaOptions = ["Novela", "Educación", "Cuento", "Historia", "Ciencias", "Ética", "Filosofía"];
+          const tituloLower = (resultado.titulo || "").toLowerCase();
+          for (const m of materiaOptions) {
+            if (tituloLower.includes(m.toLowerCase())) {
+              detectedMateria = m;
+              break;
+            }
           }
         }
 
-        setIsbnLookup({ status: "found", motivo: "", mensaje: "" });
-        setFormData((prev) => ({
-          ...prev,
-          titulo: bookData.title || prev.titulo,
-          autor: authors || prev.autor,
-          editorial: publisher || prev.editorial,
-          materia: detectedMateria || prev.materia,
-          isbn: cleanIsbn
-        }));
-
-        // Foco en Ubicación
-        setTimeout(() => {
-          const ubicacionSelect = document.getElementById("ubicacion");
-          if (ubicacionSelect) ubicacionSelect.focus();
-        }, 150);
-        return;
-      }
-
-      // 2. Si falla Open Library Data API, intentar con la acción del servidor (que usa búsqueda extendida)
-      const resultado = await buscarLibroPorIsbnAction(cleanIsbn);
-      if (resultado.exito) {
-        toast.success("¡Libro encontrado!", { id: loadingToast });
-        setIsbnLookup({ status: "found", motivo: "", mensaje: "" });
         setFormData((prev) => ({
           ...prev,
           titulo: resultado.titulo || prev.titulo,
           autor: resultado.autor || prev.autor,
+          materia: detectedMateria || prev.materia,
           isbn: cleanIsbn
         }));
+
+        // Foco en Ubicación para agilizar el flujo de carga
+        setTimeout(() => {
+          const ubicacionSelect = document.getElementById("ubicacion");
+          if (ubicacionSelect) ubicacionSelect.focus();
+        }, 150);
       } else {
         toast.error("No encontrado", {
           id: loadingToast,
@@ -491,7 +491,10 @@ export default function InventarioPage() {
   const handleIsbnKeyDown = (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      procesarIsbn(e.target.value);
+      // Si el escáner de pistola envía el Enter muy rápido, aseguramos que capture todo el valor
+      setTimeout(() => {
+        procesarIsbn(e.target.value);
+      }, 50);
     }
   };
 
