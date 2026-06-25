@@ -100,10 +100,6 @@ export async function agregarLibroAction(libro) {
 
 export async function buscarLibroPorIsbnAction(isbn) {
   try {
-    const apiUrlRaw = process.env.OPEN_LIBRARY_API_URL;
-    const apiUrl = String(apiUrlRaw ?? "").replace(/^"+|"+$/g, "");
-    if (!apiUrl) throw new Error("API URL no configurada");
-
     const clean = String(isbn ?? "").replace(/[^0-9Xx]/g, "").toUpperCase();
     if (!clean) {
       return { exito: false, mensaje: "ISBN inválido." };
@@ -127,7 +123,8 @@ export async function buscarLibroPorIsbnAction(isbn) {
       }
     };
 
-    const timeoutMs = parseInt(process.env.BOOK_LOOKUP_TIMEOUT_MS || "12000", 10);
+    // Reducido a 3500ms como se solicitó para no bloquear la UI de creación
+    const timeoutMs = parseInt(process.env.BOOK_LOOKUP_TIMEOUT_MS || "3500", 10); 
 
     const safeFetchJson = async (url) => {
       try {
@@ -144,7 +141,10 @@ export async function buscarLibroPorIsbnAction(isbn) {
     };
 
     const queryOpenLibrary = async (isbnValue) => {
-      const data = await safeFetchJson(`${apiUrl}?bibkeys=ISBN:${isbnValue}&format=json&jscmd=data`);
+      // Uso de la API pública en lugar de depender de variable de entorno que puede fallar
+      const publicApiUrl = "https://openlibrary.org/api/books";
+      
+      const data = await safeFetchJson(`${publicApiUrl}?bibkeys=ISBN:${isbnValue}&format=json&jscmd=data`);
       const key = `ISBN:${isbnValue}`;
       if (data && data[key]) {
         const bookData = data[key];
@@ -153,6 +153,7 @@ export async function buscarLibroPorIsbnAction(isbn) {
         if (titulo || autores) return { titulo, autor: autores, fuente: "open_library" };
       }
 
+      // Fallback a Search API de Open Library
       const searchData = await safeFetchJson(`https://openlibrary.org/search.json?isbn=${encodeURIComponent(isbnValue)}`);
       const doc = searchData?.docs?.[0];
       if (!doc) return null;
@@ -185,17 +186,17 @@ export async function buscarLibroPorIsbnAction(isbn) {
 
     const unique = Array.from(new Set(tryIsbns.filter(Boolean)));
 
-    for (const candidate of unique) {
-      const ol = await queryOpenLibrary(candidate);
-      if (ol) return { exito: true, ...ol };
-    }
-
     const queryGoogleBooks = async (isbnValue) => {
-      const apiKeyRaw = process.env.GOOGLE_BOOKS_API_KEY;
-      const apiKey = String(apiKeyRaw ?? "").trim();
-      if (!apiKey) return null;
+      // Intentar sin API key si no está configurada (Google Books permite algunas requests sin key)
+      // Buscamos NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY o GOOGLE_BOOKS_API_KEY, quitando comillas
+      const apiKeyRaw = process.env.NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY || process.env.GOOGLE_BOOKS_API_KEY;
+      const apiKey = String(apiKeyRaw ?? "").replace(/^"+|"+$/g, "").trim();
+      
+      let url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbnValue)}`;
+      if (apiKey) {
+        url += `&key=${encodeURIComponent(apiKey)}`;
+      }
 
-      const url = `https://www.googleapis.com/books/v1/volumes?q=isbn:${encodeURIComponent(isbnValue)}&key=${encodeURIComponent(apiKey)}`;
       const data = await safeFetchJson(url);
       const item = data?.items?.[0]?.volumeInfo;
       if (!item) return null;
@@ -205,9 +206,16 @@ export async function buscarLibroPorIsbnAction(isbn) {
       return { titulo, autor: autores, fuente: "google_books" };
     };
 
+    // 1. Prioridad: Buscar primero en Google Books
     for (const candidate of unique) {
       const gb = await queryGoogleBooks(candidate);
       if (gb) return { exito: true, ...gb };
+    }
+
+    // 2. Fallback: Buscar en Open Library si Google Books falla o no lo encuentra
+    for (const candidate of unique) {
+      const ol = await queryOpenLibrary(candidate);
+      if (ol) return { exito: true, ...ol };
     }
 
     if (hadServiceIssue) {
