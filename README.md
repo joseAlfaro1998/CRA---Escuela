@@ -123,25 +123,38 @@ CRA---Escuela/
 *   **Acciones:** Registro por número de serie, gestión de estados de mantenimiento y bajas justificadas.
 *   **Datos:** Inventario técnico con trazabilidad individual de cada equipo.
 
-### 5. Socios
+### 5. Insumos
+*   **Descripción General:** Gestión de materiales fungibles y recursos menores del CRA.
+*   **Acciones:** Diferenciación entre recursos **prestables** (tijeras, calculadoras) y **consumibles** (cartulinas, lápices), control de stock total y disponible, y asignación de precios para venta en caja.
+*   **Datos:** Listado buscable con alertas de stock bajo y segmentación por tipo de uso.
+
+### 6. Socios
 *   **Descripción General:** Gestión de la comunidad escolar autorizada.
 *   **Acciones:** Registro de alumnos y profesores, validación automática de RUT chileno y asignación de cursos.
-*   **Datos:** Directorio searchable por nombre o RUT con segmentación pedagógica.
+*   **Datos:** Directorio buscable por nombre o RUT con segmentación.
 
-### 6. Caja
+### 7. Caja
 *   **Descripción General:** Control de ingresos menores por servicios del CRA.
 *   **Acciones:** Registro de cobros por impresiones, fotocopias e insumos de oficina.
 *   **Datos:** Resumen diario de recaudación agrupado por concepto.
 
-### 7. Agenda
+### 8. Agenda
 *   **Descripción General:** Coordinación de espacios físicos y actividades pedagógicas.
 *   **Acciones:** Reserva de sala, registro de clases PIE y control de tiempos de ocupación.
 *   **Datos:** Cronograma diario de actividades con estados en tiempo real.
 
-### 8. Panel Admin
+### 9. Ayuda (Manual de Usuario)
+*   **Descripción General:** Centro de asistencia integrado para el personal del CRA.
+*   **Acciones:** Consulta de guías interactivas sobre flujos críticos (préstamos, taller, caja), instrucciones de instalación PWA y resolución de dudas comunes.
+*   **Datos:** Contenido organizado por módulos con consejos prácticos para la operación diaria.
+
+### 10. Panel Admin
 *   **Descripción General:** Configuración avanzada y supervisión de seguridad.
 *   **Acciones:** Gestión de cuentas de usuario, asignación de roles (Admin/Bibliotecario), reset de contraseñas y auditoría vía Bitácora.
 *   **Datos:** Logs de movimientos del sistema y métricas consolidadas mensuales.
+
+### 📱 Instalación como App (PWA)
+El sistema es una **Progressive Web App**, lo que permite instalarlo en dispositivos móviles y computadoras para un acceso rápido y uso sin barras de navegador. Las instrucciones detalladas de instalación para Android, iOS y Escritorio se encuentran dentro del sistema en la sección de **Manual de Usuario**.
 
 ---
 
