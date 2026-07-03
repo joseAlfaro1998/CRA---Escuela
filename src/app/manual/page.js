@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { BookOpen, BookCheck, Wrench, Banknote, HelpCircle, FileSpreadsheet, ChevronRight, Users, Calendar, LayoutDashboard, AlertTriangle } from "lucide-react";
+import { 
+  BookOpen, BookCheck, Wrench, Banknote, HelpCircle, 
+  FileSpreadsheet, ChevronRight, Users, Calendar, 
+  LayoutDashboard, AlertTriangle, Smartphone, Download, Monitor
+} from "lucide-react";
 import { Accordion } from "@/components/ui/Accordion";
 
 // INTENCIÓN: Vista de "Manual de Usuario" para guiar a la encargada del CRA
@@ -18,6 +22,7 @@ export default function ManualPage() {
     { id: "D", icon: <Users size={18} />, label: "D. Gestión de Socios" },
     { id: "E", icon: <Calendar size={18} />, label: "E. Agenda de Espacios" },
     { id: "F", icon: <LayoutDashboard size={18} />, label: "F. Dashboard Principal" },
+    { id: "G", icon: <Smartphone size={18} />, label: "G. Instalación de la App (PWA)" },
   ];
 
   // Contenidos por sección usando el componente Accordion para no abrumar visualmente
@@ -248,6 +253,67 @@ export default function ManualPage() {
             <p>
               El gráfico de dona interactivo ("Distribución de Inventario") te da una vista rápida de cómo está compuesto tu catálogo entre Libros, Equipos e Insumos. Es ideal para mostrar en reuniones de coordinación cuando preguntan sobre el estado general de los recursos del colegio.
             </p>
+          </>
+        )
+      }
+    ],
+    G: [
+      {
+        title: "¿Qué es una PWA y por qué instalarla?",
+        content: (
+          <>
+            <p>
+              Una <strong>Progressive Web App (PWA)</strong> permite que este sistema se comporte como una aplicación nativa en tu celular o computador.
+            </p>
+            <ul className="list-disc pl-5 mt-2 space-y-1">
+              <li><strong>Acceso Rápido:</strong> Icono directo en tu pantalla de inicio o escritorio.</li>
+              <li><strong>Modo Pantalla Completa:</strong> Elimina las barras del navegador para más espacio de trabajo.</li>
+              <li><strong>Mejor Rendimiento:</strong> Carga más fluida y estable.</li>
+            </ul>
+          </>
+        )
+      },
+      {
+        title: "Instalación en Android y Computadores (Chrome/Edge)",
+        content: (
+          <>
+            <p>
+              El proceso es automático y muy sencillo:
+            </p>
+            <ol className="list-decimal pl-5 mt-2 space-y-2">
+              <li>Ingresa al <strong>Dashboard</strong> desde tu navegador.</li>
+              <li>Verás un banner azul en la parte superior que dice <strong>"¡Instala CRA Escuela!"</strong>.</li>
+              <li>Haz clic en el botón <strong>"Instalar App"</strong>.</li>
+              <li>Confirma la instalación en la ventana emergente de tu navegador.</li>
+            </ol>
+            <div className="mt-4 bg-blue-50 p-4 rounded-lg border border-blue-100 flex gap-3">
+              <Download className="text-blue-600 shrink-0" size={24} />
+              <p className="text-sm text-blue-900">
+                <strong>Tip:</strong> Si el banner no aparece, busca el icono de una computadora con una flecha hacia abajo en la barra de direcciones de tu navegador (lado derecho).
+              </p>
+            </div>
+          </>
+        )
+      },
+      {
+        title: "Instalación en iPhone / iPad (iOS)",
+        content: (
+          <>
+            <p>
+              Apple no permite la instalación automática, por lo que debes hacerlo manualmente siguiendo estos pasos:
+            </p>
+            <ol className="list-decimal pl-5 mt-2 space-y-2">
+              <li>Abre <strong>Safari</strong> e ingresa a la aplicación.</li>
+              <li>Toca el botón <strong>Compartir</strong> (el icono de un cuadrado con una flecha hacia arriba).</li>
+              <li>Desliza hacia abajo y selecciona <strong>"Añadir a la pantalla de inicio"</strong>.</li>
+              <li>Toca <strong>"Añadir"</strong> en la esquina superior derecha.</li>
+            </ol>
+            <div className="mt-4 bg-slate-50 p-4 rounded-lg border border-slate-100 flex gap-3">
+              <Smartphone className="text-slate-600 shrink-0" size={24} />
+              <p className="text-sm text-slate-900">
+                ¡Listo! Ahora tendrás el icono de <strong>CRA Escuela</strong> junto a tus otras aplicaciones.
+              </p>
+            </div>
           </>
         )
       }
