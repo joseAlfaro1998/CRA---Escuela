@@ -331,6 +331,14 @@ export default function PrestamosPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     
+    // Validación de stock antes de proceder
+    if (stockInsuficiente) {
+      toast.error("Stock insuficiente", {
+        description: `Solo quedan ${itemSeleccionado.stock_disponible} unidades disponibles de este recurso.`,
+      });
+      return;
+    }
+
     // Verificar si el socio es deudor antes de proceder (Bloqueo Opcional/Advertencia)
     const esDeudor = sociosDeudores.some(d => d.rut === socios.find(s => s.id === formData.socio_id)?.rut);
     if (esDeudor) {
@@ -508,10 +516,10 @@ export default function PrestamosPage() {
   // Encontrar el recurso seleccionado para validar si tiene stock
   const itemSeleccionado = useMemo(() => {
     if (formData.tipo_recurso === "Libro" && formData.libro_id) {
-      return libros.find(l => l.id === formData.libro_id);
+      return libros.find(l => String(l.id) === String(formData.libro_id));
     }
     if (formData.tipo_recurso === "Insumo" && formData.insumo_id) {
-      return insumos.find(i => i.id === formData.insumo_id);
+      return insumos.find(i => String(i.id) === String(formData.insumo_id));
     }
     return null;
   }, [formData.tipo_recurso, formData.libro_id, formData.insumo_id, libros, insumos]);
@@ -1324,7 +1332,7 @@ export default function PrestamosPage() {
               />
               {stockInsuficiente && (
                 <p className="text-orange-600 font-bold text-sm flex items-center gap-1">
-                  <AlertCircle size={14} /> Solo quedan {libroSeleccionado.stock_disponible} unidades.
+                  <AlertCircle size={14} /> Solo quedan {itemSeleccionado.stock_disponible} unidades.
                 </p>
               )}
             </div>
