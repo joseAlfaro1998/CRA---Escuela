@@ -178,10 +178,15 @@ El sistema es una **Progressive Web App**, lo que permite instalarlo en disposit
     ```
 
 3.  **Configuración de Entorno:**
-    Crea un archivo `.env.local` en la raíz basándote en el archivo de ejemplo:
+    Copia el archivo de ejemplo y completa tus propias credenciales:
+    ```powershell
+    Copy-Item .env.example .env.local
+    ```
+    El repositorio incluye [`.env.example`](./.env.example) con los nombres de todas las variables requeridas (sin valores reales). Edita `.env.local` con tus credenciales de Supabase:
     ```env
-    NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
-    NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-clave-anonima-publica
+    NEXT_PUBLIC_SUPABASE_URL=tu_url_aqui
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=tu_clave_publishable_aqui
+    SUPABASE_SERVICE_ROLE_KEY=tu_service_role_key_aqui
     ```
 
 4.  **Ejecución en Desarrollo:**
